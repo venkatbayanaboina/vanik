@@ -549,3 +549,15 @@ b.due { color: var(--amber); } b.settled { color: var(--green); }
 .stock-sec.flash { box-shadow: 0 0 0 2px var(--gold); }
 .voice-hint { margin-top: 20px; text-align: center; }
 .pnl-row.net.settled { color: var(--green); } .pnl-row.net.due { color: var(--amber); }
+
+/* ------------------------------------------------------------------ v1.0: customer account */
+.month-head { margin: 18px 4px 0; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
+.all-bills { margin-top: 14px; }
+.all-bills summary { font-weight: 600; cursor: pointer; padding: 8px 4px; }
+.all-bills .month-head { margin: 10px 0 0; }
+.sheet .tiles { margin-top: 4px; }
+.pill.split { color: var(--text); }
+.ask-chips { display: flex; gap: 8px; overflow-x: auto; padding: 14px 2px 2px; scrollbar-width: none; }
+.ask-chips::-webkit-scrollbar { display: none; }
+.ask-chips button { flex: none; padding: 8px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--hairline); font-size: 13.5px; white-space: nowrap; }
+.ask-chips button:active { transform: scale(.96); }

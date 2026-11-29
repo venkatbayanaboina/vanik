@@ -38,7 +38,7 @@ function rebuildAliases() {
   PHRASES.clear();
   for (const p of [
     ...Object.keys(ITEM_ALIASES).filter((a) => a.includes(" ")),
-    ...["FILLER_WORDS", "TODAY_WORDS", "REMOVE_WORDS", "CANCEL_WORDS"]
+    ...["FILLER_WORDS", "TODAY_WORDS", "REMOVE_WORDS", "CANCEL_WORDS", "NEXT_WORDS"]
       .flatMap((s) => [...S[s]]).filter((w) => w.includes(" ")),
   ]) PHRASES.add(p);
   MAX_NGRAM = Math.max(1, ...[...PHRASES].map((p) => p.split(" ").length));
@@ -421,7 +421,11 @@ export function detectLang(tokens, text) {
 const ALL_KNOWN = new Set([...Object.values(S).flatMap((set) => [...set]), ...Object.keys(PAYMENT_WORDS),
   "on", "in", "to", "for", "his", "her", "my", "the", "a", "an", "and", "is", "it", "this", "that", "please",
   "bill", "save", "write", "put", "mida", "meeda", "మీద", "రాయి", "రాయండి", "సేవ్", "చేయి", "చెయ్యి",
-  "cheyyi", "rayi", "raayi", "ki", "ku", "కి", "కు", "garu", "గారు", "anna", "అన్న", "amma", "అమ్మ"]);
+  "cheyyi", "rayi", "raayi", "ki", "ku", "కి", "కు", "garu", "గారు", "anna", "అన్న", "amma", "అమ్మ",
+  // everyday verbs and question words are never names
+  "cheppu", "చెప్పు", "cheppandi", "చెప్పండి", "ivvu", "ఇవ్వు", "ivvandi", "ఇవ్వండి", "aindi", "ayindi", "అయింది", "అయ్యింది",
+  "enti", "ఏంటి", "emi", "ఏమి", "edi", "ఏది", "evi", "ఏవి", "unnayi", "ఉన్నాయి", "undi", "ఉంది", "pettu", "పెట్టు", "veyyi",
+  "వేయి", "rasko", "రాసుకో", "chudu", "చూడు", "kavali", "కావాలి", "chesadu", "చేశాడు", "naaku", "నాకు", "me", "show", "tell"]);
 
 const isNameWord = (lx) => lx.kind === "WORD" && !ALL_KNOWN.has(lx.raw) && !/^\d/.test(lx.raw) && lx.raw.length > 1;
 const titleCase = (w) => (/[a-z]/.test(w[0]) ? w[0].toUpperCase() + w.slice(1) : w);
@@ -486,6 +490,21 @@ export function parse(text) {
     return command("price_query", { lang, item: items[0] });
   }
 
+  // "next customer" / "kotha bill": finish this bill (asks how it was paid), start a new one
+  if (hasAny(tokens, S.NEXT_WORDS) && !items.length && !numbers.length) return command("next_customer", { lang, payment });
+  // "Gautam khata mottham teeseyi", "గౌతమ్ మొత్తం కట్టాడు": the whole balance is paid
+  if (!items.length && !numbers.length) {
+    const who = nameFrom(lexes);
+    const clearing = (hasAny(tokens, S.REMOVE_WORDS) || hasAny(tokens, S.SETTLE_WORDS))
+      && (hasAny(tokens, S.NAME_WORDS) || hasAny(tokens, S.DUE_WORDS) || payment === "credit");
+    const paidAll = hasAny(tokens, S.PAID_WORDS) && hasAny(tokens, S.SETTLE_WORDS);
+    if (who && (clearing || paidAll)) {
+      return command("settle", { lang, customer: who, payment: payment && payment !== "credit" ? payment : "cash" });
+    }
+    // "mottham teeseyi" with no name: clear the bill
+    if (!who && hasAny(tokens, S.REMOVE_WORDS) && hasAny(tokens, S.SETTLE_WORDS)) return command("cancel", { lang });
+  }
+
   if (hasAny(tokens, S.CANCEL_WORDS) && !items.length) return command("cancel", { lang });
 
   const asks = hasAny(tokens, S.SALES_WORDS) || (hasAny(tokens, S.SHOW_WORDS) && hasAny(tokens, S.BILL_WORDS));
@@ -502,7 +521,10 @@ export function parse(text) {
     if (stockish) return command("stock", { lang, query: { kind: "page" } });
     // moving around: "reports chupinchu", "sarukulu page", "settings open"
     const go = hasAny(tokens, S.GO_WORDS) || hasAny(tokens, S.SHOW_WORDS);
-    if (go && hasAny(tokens, S.REPORT_WORDS)) return command("navigate", { lang, page: "book" });
+    if ((go || hasAny(tokens, S.WEEK_WORDS) || hasAny(tokens, S.MONTH_WORDS)) && hasAny(tokens, S.REPORT_WORDS)) {
+      const span = hasAny(tokens, S.MONTH_WORDS) ? "month" : hasAny(tokens, S.WEEK_WORDS) ? "week" : "today";
+      return command("navigate", { lang, page: "book", period: span });
+    }
     if (go && hasAny(tokens, S.ITEMS_PAGE_WORDS)) return command("navigate", { lang, page: "prices" });
     if (go && hasAny(tokens, S.SETTINGS_WORDS)) return command("navigate", { lang, page: "settings" });
     if (go && hasAny(tokens, S.DUE_WORDS)) return command("navigate", { lang, page: "khata" });
@@ -569,6 +591,8 @@ export function parse(text) {
   if (!items.length && !numbers.length && !payment && (
     (hasAny(tokens, S.HOW_MUCH_WORDS) && (hasAny(tokens, S.TOTAL_WORDS) || hasAny(tokens, S.BILL_WORDS)))
     || hasAny(tokens, S.REPEAT_WORDS))) {
+    const who = nameFrom(lexes); // "Gautam enni bills": that customer's bills, not the open bill
+    if (who) return command("open_customer", { lang, customer: who, fallback: "read_bill" });
     if (hasAny(tokens, S.TODAY_WORDS) || hasAny(tokens, S.YESTERDAY_WORDS)) { // "today's total": sales
       const day = hasAny(tokens, S.YESTERDAY_WORDS) ? "yesterday" : "today";
       return command("query", { lang, query: { kind: "total", day, item: null } });

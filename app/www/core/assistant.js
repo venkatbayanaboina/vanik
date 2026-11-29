@@ -7,7 +7,7 @@ import { F, Frac } from "./frac.js";
 import { Bill, BillingError, Line, Rate, Unit, convertible, describeQty, fmtMoney, fmtQty, toBase } from "./billing.js";
 import { ITEMS_BY_KEY, parse } from "./parser.js";
 import { addDays, istTime } from "./store.js";
-import { analyse, stockReport } from "./analytics.js";
+import { accountTimeline, analyse, stockReport } from "./analytics.js";
 
 const PAYMENT_TE = { cash: "నగదు", upi: "యూపీఐ", credit: "అప్పు" };
 const PAYMENT_EN = { cash: "cash", upi: "UPI", credit: "credit" };
@@ -20,7 +20,7 @@ export const enName = (item) => ITEMS_BY_KEY[item]?.english ?? item;
 const TE_FRACTIONS = [["0.5", "అర"], ["0.25", "పావు"], ["0.75", "ముప్పావు"]];
 
 export function teQty(qty, unit) {
-  let word = UNIT_TE[unit];
+  let word = unit === Unit.PACKET && qty.eq(1) ? "ప్యాకెట్" : UNIT_TE[unit];
   if (unit === Unit.KG) {
     const frac = TE_FRACTIONS.find(([v]) => qty.eq(v));
     if (frac) return `${frac[1]} కిలో`;
@@ -172,7 +172,16 @@ export class Assistant {
   /** Runs an already-understood command (from the rules or the language model). */
   run(cmd, text, vendor = "demo", source = "rules") {
     const before = this._snapshot(vendor);
-    const r = this._pending(cmd, text, vendor) || this._dispatch(cmd, vendor);
+    let r = this._pending(cmd, text, vendor) || this._dispatch(cmd, vendor);
+    // not understood, but it names a customer ("గౌతమ్", "Ramesh enni bills"): show their account
+    if (r.intent === "unknown") {
+      const words = String(text || "").normalize("NFC").replace(/[.,!?]/g, " ").split(/\s+/).filter((w) => w.length > 1);
+      for (let i = 0; i < words.length; i++) {
+        const who = (i + 1 < words.length && this.store.customerByName(vendor, `${words[i]} ${words[i + 1]}`, false))
+          || this.store.customerByName(vendor, words[i], false);
+        if (who) { r = this._customerSummary(vendor, who, cmd.lang); break; }
+      }
+    }
     if (cmd.intent !== "undo" && r.intent !== "confirm") {
       const after = this._snapshot(vendor);
       if (after !== before) {
@@ -375,16 +384,28 @@ export class Assistant {
     if (cmd.intent === "undo") return this._undo(vendor, lang);
     if (cmd.intent === "open_customer") {
       const who = this.store.customerByName(vendor, cmd.customer, false);
+      if (!who && cmd.fallback === "read_bill") return this._readBill(vendor, lang);
       if (!who) return reply("open_customer", `I have no customer called ${cmd.customer}.`, `${cmd.customer} అనే కస్టమర్ లేరు.`, lang, { ok: false });
-      const owes = this.store.balance(vendor, who.id);
-      return reply("open_customer", `${who.name} owes ₹${fmtMoney(owes)}.`, `${who.name} బాకీ ${fmtMoney(owes)} రూపాయలు.`, lang,
-        { query: { kind: "customer", id: who.id } });
+      return this._customerSummary(vendor, who, lang);
+    }
+    if (cmd.intent === "settle") return this._settle(vendor, cmd.customer, cmd.payment, lang);
+    if (cmd.intent === "next_customer") {
+      const draft = this.store.loadDraft(vendor);
+      if (!draft.lines.length) {
+        this.store.setSession(vendor, {});
+        return reply("next_customer", "New bill. Go ahead.", "కొత్త బిల్లు సిద్ధం. చెప్పండి.", lang);
+      }
+      if (cmd.payment) return this._save(vendor, { rest: cmd.payment, explicit: true }, lang);
+      const session = this.store.getSession(vendor);
+      this.store.setSession(vendor, { ...session, pending_save: { payments: [], rest: null, customer: null, need: "rest" } });
+      return reply("ask", `This bill is ₹${fmtMoney(draft.payable)}. Paid by cash, UPI or credit?`,
+        `ఈ బిల్లు ${fmtMoney(draft.payable)} రూపాయలు. నగదా, యూపీఐనా, అప్పా?`, lang);
     }
     if (cmd.intent === "purchase") return this._purchase(vendor, cmd, lang);
     if (cmd.intent === "stock") return this._stock(vendor, cmd.query, lang);
     if (cmd.intent === "navigate") {
       const names = { book: ["Reports", "రిపోర్ట్"], prices: ["Items", "సరుకులు"], stock: ["Stock", "స్టాక్"], khata: ["Credit", "అప్పులు"], settings: ["Settings", "సెట్టింగ్స్"] }[cmd.page] || ["", ""];
-      return reply("navigate", `Opening ${names[0]}.`, `${names[1]} తెరుస్తున్నాను.`, lang, { query: { kind: "navigate", page: cmd.page } });
+      return reply("navigate", `Opening ${names[0]}.`, `${names[1]} తెరుస్తున్నాను.`, lang, { query: { kind: "navigate", page: cmd.page, period: cmd.period || null } });
     }
     if (cmd.intent === "expense") return this._expense(vendor, cmd, lang);
     if (cmd.intent === "analysis") return this._analysis(vendor, cmd.query, lang);
@@ -741,6 +762,35 @@ export class Assistant {
     const notes = explicit ? [] : ["Saved as a cash sale. Say 'UPI' or 'credit' to record another payment mode."];
     return reply("confirm", en, te, lang, { bill: serializeBill(saved.bill), notes, saved_bill_id: saved.id,
       payments: merged.map((m) => ({ mode: m.mode, amount: fmtMoney(m.amount) })), customer: who?.name || null });
+  }
+
+  /** "Ramesh: 12 bills, ₹3,400 in all, owes ₹600 since 3 Nov; last came 28 Nov." */
+  _customerSummary(vendor, who, lang) {
+    const bills = this.store.allBills(vendor).filter((b) => b.customerId === who.id);
+    const spent = bills.reduce((a, b) => a.add(F(b.payable)), F(0));
+    const owes = this.store.balance(vendor, who.id);
+    const t = accountTimeline(this.store, vendor, who.id);
+    const since = t.unpaid[0]?.day;
+    const last = bills.length ? bills[bills.length - 1].day : null;
+    const d = (iso) => `${Number(iso.slice(8))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+    const en = `${who.name}: ${plural(bills.length, "bill")}, ₹${fmtMoney(spent)} in all.`
+      + (owes.gt(0) ? ` Owes ₹${fmtMoney(owes)}${since ? ` since ${d(since)}` : ""}.` : " Owes nothing.")
+      + (last ? ` Last bill ${d(last)}.` : "");
+    const te = `${who.name}: ${teBills(bills.length)}, మొత్తం ${fmtMoney(spent)} రూపాయలు.`
+      + (owes.gt(0) ? ` బాకీ ${fmtMoney(owes)}${since ? ` (${d(since)} నుంచి)` : ""}.` : " బాకీ లేదు.")
+      + (last ? ` చివరి బిల్లు ${d(last)}.` : "");
+    return reply("open_customer", en, te, lang, { query: { kind: "customer", id: who.id } });
+  }
+
+  /** The customer paid everything they owe. */
+  _settle(vendor, name, mode, lang) {
+    const who = name ? this.store.customerByName(vendor, name, false) : null;
+    if (!who) return reply("settle", `I have no customer called ${name}.`, `${name} అనే కస్టమర్ లేరు.`, lang, { ok: false });
+    const owes = this.store.balance(vendor, who.id);
+    if (!owes.gt(0)) return reply("settle", `${who.name} owes nothing.`, `${who.name} బాకీ ఏమీ లేదు.`, lang, { query: { kind: "customer", id: who.id } });
+    this.store.recordPayment(vendor, who.id, owes.toString(), mode || "cash");
+    return reply("settle", `${who.name} paid all ₹${fmtMoney(owes)}. Account cleared.`,
+      `${who.name} మొత్తం ${fmtMoney(owes)} రూపాయలు కట్టారు. ఖాతా క్లియర్ అయ్యింది.`, lang, { query: { kind: "customer", id: who.id } });
   }
 
   _received(vendor, name, amount, mode, lang) {

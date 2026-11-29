@@ -60,6 +60,12 @@ listens only while your finger is down.
 | Items → **Stock analysis** | stock value at cost; running out (with days left); what to buy for the next 7 days (shareable list for the supplier); selling fastest; where the money is; not sold in 30 days; all stock; recent stock in. Voice: "స్టాక్ చూపించు", "స్టాక్ విలువ ఎంత", "ఏమి అయిపోతున్నాయి", "ఏమి కొనాలి", "బియ్యం ఇంకా ఎన్ని రోజులు", "ఏవి అమ్ముడుపోవట్లేదు" |
 | Credit → a customer | day by day: each bill (tap to open it) and payment, the balance after it and at the end of each day; bills still due (payments clear the oldest bill first). Voice: "రమేష్ ఖాతా చూపించు", "Ramesh baaki entha" |
 
+The whole counter by voice: "టమోటా కేజీ 30 సెట్ చేయి" (price), "టమోటా 2 కేజీలు" (add), "ఇంకో కేజీ" (more),
+"బిల్లు ఎంత అయింది" (total), "నెక్స్ట్ కస్టమర్" (asks cash/UPI/credit, saves, starts the next bill),
+"గౌతమ్ ఖాతా మొత్తం తీసేయి" (he paid everything), "గౌతమ్" or "Gautam enni bills" (his account: bills, total spent,
+owing since when, every bill by month). A product nobody listed ("సేమియా 2 ప్యాకెట్లు 20") is added and billed,
+even offline. Reports has tap-to-ask chips with the same questions.
+
 Pages by voice: "రిపోర్ట్ చూపించు", "సరుకులు page", "settings open", "అప్పులు చూపించు".
 Names match across scripts: "రమేష్" and "Ramesh" are the same customer.
 

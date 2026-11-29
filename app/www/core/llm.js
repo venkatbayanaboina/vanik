@@ -59,7 +59,9 @@ Actions (use only these):
 {"op":"stock","kind":"page|value|running_out|reorder|dead|days_left|item","item":"<key>"|null}
    stock questions: stock worth, what is running out, what to buy, what is not selling, how many days an item lasts.
 {"op":"navigate","page":"bill|book|stock|khata|prices|settings"}   open a screen (book = reports, khata = credit, prices = items)
-{"op":"open_customer","customer":"<name>"}     show a customer's account and bills
+{"op":"open_customer","customer":"<name>"}     show a customer's account, bills, total spent ("Ramesh enni bills", "Ramesh khata")
+{"op":"settle_account","customer":"<name>","mode":"cash|upi"}   the customer paid ALL they owe ("Gautam khata mottham teeseyi")
+{"op":"next_customer","mode":"cash|upi|credit"|null}   finish this bill and start the next customer's ("next customer", "kotha bill")
 {"op":"clear_bill"}                            cancel / clear the whole bill
 {"op":"save_bill","customer":"<name>"|null,"payments":[{"mode":"cash|upi|credit","amount":"<number>"}],"rest":"cash|upi|credit"|null}
    - payments = parts said WITH an amount. rest = how the remaining (or whole) amount is paid.
@@ -71,6 +73,15 @@ Actions (use only these):
 {"op":"answer_name","customer":"<name>"}       when the app asked whose name, and they just say a name
 {"op":"unclear","question_te":"<short Telugu question>","question_en":"<short English question>"}
 
+How to read the shopkeeper well:
+- They are often not literate; speech can be short, out of order, dialect, or misheard by speech recognition.
+  Item names may be misspelled: match by sound to the catalog (టమోటా/టమాట/tomato = tomato, ఉల్లిగడ్డ/ఎర్రగడ్డ = onion,
+  ఆలుగడ్డ = potato). "X కేజీ/కిలో N" or "X రేటు/ధర N పెట్టు/సెట్ చేయి" = set the price of X to N per kg (qty null).
+- Use the current bill and the app's last question as context: "ఇంకో కిలో" with one item on the bill means that item.
+- If the sentence is cut off, or you cannot tell which item, quantity or price was meant, use "unclear" with one short
+  question (in the language they used). Never guess a number.
+- One sentence can hold several actions; output all of them in order.
+
 Rules: never compute amounts or totals. Copy numbers exactly as spoken (convert number words to digits).
 Use catalog keys when the product matches (any language or spelling); otherwise item null and give "name".
 Write customer names as spoken (Telugu script stays Telugu). If nothing billing-related was said, use "unclear".`;
@@ -80,6 +91,19 @@ const EXAMPLES = [
     { lang: "te", actions: [
       { op: "set_item", item: "tomato", qty: "2", unit: "kg", rate: "40", rate_qty: "1", rate_unit: "kg", total_price: null, change: "add" },
       { op: "set_item", item: "onion", qty: "1", unit: "kg", rate: "35", rate_qty: "1", rate_unit: "kg", total_price: null, change: "add" }] }],
+  ["టమోటా కేజీ ముప్పై సెట్ చేయి",
+    { lang: "te", actions: [{ op: "set_item", item: "tomato", qty: null, unit: null, rate: "30", rate_qty: "1", rate_unit: "kg", total_price: null, change: "set" }] }],
+  ["ఉల్లిగడ్డ ఇంకో రెండు కిలోలు వెయ్యి, బిల్లు ఎంత అయింది",
+    { lang: "te", actions: [{ op: "set_item", item: "onion", qty: "2", unit: "kg", rate: null, rate_qty: null, rate_unit: null, total_price: null, change: "add" },
+      { op: "query", kind: "bill", item: null, customer: null }] }],
+  ["నెక్స్ట్ కస్టమర్, ఇది క్యాష్",
+    { lang: "te", actions: [{ op: "next_customer", mode: "cash" }] }],
+  ["గౌతమ్ ఖాతా మొత్తం తీసేయి వాడు కట్టేశాడు",
+    { lang: "te", actions: [{ op: "settle_account", customer: "గౌతమ్", mode: "cash" }] }],
+  ["ఈ వారం లాభం ఎంత, ఏవి ఎక్కువ నడుస్తున్నాయి",
+    { lang: "te", actions: [{ op: "analysis", kind: "profit", period: "week", item: null }, { op: "analysis", kind: "top", period: "week", item: null }] }],
+  ["టమాట రెండు",
+    { lang: "te", actions: [{ op: "unclear", question_te: "టమాట రెండు కిలోలా, రెండు రూపాయలా?", question_en: "Two kilos of tomato, or two rupees?" }] }],
   ["Ramesh ki rasko, phonepe lo 200 vesadu migatadi appu",
     { lang: "te", actions: [{ op: "save_bill", customer: "Ramesh", payments: [{ mode: "upi", amount: "200" }], rest: "credit" }] }],
   ["ఆ ఉల్లిపాయ వద్దు, బియ్యం ఇంకో కిలో వేయి",
@@ -93,7 +117,10 @@ const EXAMPLES = [
 ];
 
 function catalogText() {
-  return ITEMS.map((i) => `${i.key}=${i.english}/${i.telugu}${i.extra?.length ? `/${i.extra.join("/")}` : ""}`).join("; ");
+  return ITEMS.map((i) => {
+    const said = [...new Set([...(i.extra || []), ...i.aliases.filter((a) => a !== i.english.toLowerCase() && a !== i.telugu)])].slice(0, 4);
+    return `${i.key}=${i.english}/${i.telugu}${said.length ? `/${said.join("/")}` : ""}`;
+  }).join("; ");
 }
 
 /** context: {bill: serialized bill|null, pending: string|null, customers: [names], history: [[said, reply]]} */
@@ -263,6 +290,11 @@ export function toCommands(json, text) {
     } else if (a.op === "navigate") {
       if (!["bill", "book", "stock", "khata", "prices", "settings"].includes(a.page)) return null;
       commands.push(base("navigate", { page: a.page }));
+    } else if (a.op === "settle_account") {
+      if (!a.customer) return null;
+      commands.push(base("settle", { customer: String(a.customer).trim().slice(0, 40), payment: a.mode === "upi" ? "upi" : "cash" }));
+    } else if (a.op === "next_customer") {
+      commands.push(base("next_customer", { payment: MODES.includes(a.mode) ? a.mode : null }));
     } else if (a.op === "open_customer") {
       if (!a.customer) return null;
       commands.push(base("open_customer", { customer: String(a.customer).trim().slice(0, 40) }));

@@ -5,7 +5,7 @@ import { F } from "./core/frac.js";
 import { Assistant, EXPENSE_LABEL, asDict, expenseCategory, salesSummary, serializeBill } from "./core/assistant.js";
 import { BillingError, Line, Rate, Unit, convertible, toBase } from "./core/billing.js";
 import { accountTimeline, analyse, stockReport } from "./core/analytics.js";
-import { ITEMS, ITEMS_BY_KEY, nameProblem, normalise, setCustomItems } from "./core/parser.js";
+import { ITEMS, ITEMS_BY_KEY, lex, nameProblem, normalise, parse, setCustomItems, tokenize } from "./core/parser.js";
 import { MemoryStorage, Store, addDays, istDate, istTime } from "./core/store.js";
 import { buildMessages, callModel, toCommands } from "./core/llm.js";
 import { sarvamKey } from "./voice.js";
@@ -103,8 +103,15 @@ const routes = [
 
 // ---------------------------------------------------------------- customers + history
 
-const customerJson = (c) => ({ id: c.id, name: c.name, phone: c.phone || "", kind: c.kind || "customer",
-  due: c.due || "", balance: store.balance(VENDOR, c.id).round(2).toString() });
+const customerJson = (c) => {
+  const t = accountTimeline(store, VENDOR, c.id);
+  const bills = store.allBills(VENDOR).filter((b) => b.customerId === c.id);
+  return { id: c.id, name: c.name, phone: c.phone || "", kind: c.kind || "customer", due: c.due || "",
+    balance: store.balance(VENDOR, c.id).round(2).toString(),
+    since: t.unpaid[0]?.day || null, // oldest bill not yet paid
+    bills: bills.length, spent: bills.reduce((a, b) => a.add(F(b.payable)), F(0)).toString(),
+    last: bills.length ? bills[bills.length - 1].day : null };
+};
 
 routes.push(
   ["GET", /^\/api\/customers(?:\?kind=(\w+))?$/, (m) => store.customers(VENDOR)
@@ -116,7 +123,8 @@ routes.push(
     const bills = store.recentBills(VENDOR, 1000).filter((b) => b.customerId === c.id);
     const entries = store.ledger(VENDOR, c.id).map((e) => ({ ...e, time: istTime(new Date(e.at)), day: istDate(new Date(e.at)) }));
     return { ...customerJson(c), entries: entries.reverse(), timeline: accountTimeline(store, VENDOR, c.id),
-      bills: bills.map((b) => ({ id: b.id, day: b.day, payable: b.bill.payable.toString(), payments: b.payments })) };
+      billList: bills.map((b) => ({ id: b.id, day: b.day, time: istTime(b.confirmedAt), payable: b.bill.payable.toString(), payments: b.payments,
+        items: b.bill.lines.map((l) => ITEMS_BY_KEY[l.item] || { english: l.item, telugu: l.item }) })) };
   }],
   ["POST", /^\/api\/customers$/, (_, b) => {
     const c = store.customerByName(VENDOR, b.name, true, b.kind === "supplier" ? "supplier" : "customer");
@@ -264,6 +272,23 @@ function exportCsv(from, to) {
   return { csv: rows.join("\n"), name: `mandimate-${from}-to-${to}.csv` };
 }
 
+/** The unknown words before a quantity or price, as a new item (or null). */
+function learnItem(text) {
+  const cmd = parse(text);
+  const loose = cmd.lines.length === 0 && (cmd.unresolved || []).some((u) => /quantity or price/.test(u));
+  if (!loose) return null;
+  const lexes = lex(tokenize(text));
+  const firstNum = lexes.findIndex((l) => l.kind === "NUM");
+  const words = lexes.slice(0, firstNum < 0 ? lexes.length : firstNum).filter((l) => l.kind === "WORD").map((l) => l.raw).slice(-3);
+  const name = words.join(" ").trim();
+  if (!name || nameProblem(name)) return null;
+  const unitLex = lexes.find((l) => l.kind === "UNIT");
+  const unit = unitLex ? ({ g: Unit.KG, ml: Unit.L }[unitLex.value] || unitLex.value) : Unit.PIECE;
+  const telugu = /[\u0C00-\u0C7F]/.test(name);
+  try { return saveItem({ telugu: telugu ? name : "", english: telugu ? "" : name.replace(/\b\w/g, (c) => c.toUpperCase()), unit, names: "" }); }
+  catch { return null; }
+}
+
 // ---------------------------------------------------------------- understanding
 
 const llm = { key: null, fetchImpl: null, history: [], off: false };
@@ -333,7 +358,13 @@ async function understand(text) {
       why = e.code === "fatal" ? "key_rejected" : e.code === "network" ? "network" : `error: ${e.message}`;
     }
   }
-  return { ...asDict(assistant.handle(text, VENDOR)), engine: "rules", engine_why: why };
+  let out = assistant.handle(text, VENDOR);
+  // offline, any product: "గోధుమ రవ్వ 2 కిలో 50" with an unknown name: add it to the items, then bill it
+  if (out.intent === "unknown") {
+    const created = learnItem(text);
+    if (created) out = assistant.handle(text, VENDOR);
+  }
+  return { ...asDict(out), engine: "rules", engine_why: why };
 }
 export const resetUnderstanding = () => { llm.off = false; llm.history = []; };
 

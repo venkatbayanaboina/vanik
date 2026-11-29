@@ -13,6 +13,13 @@ export default {
     "టమాటా",
     "టొమాటో",
     "టమోటా",
+    "టమాటాలు",
+    "టమోటాలు",
+    "టొమాటోలు",
+    "టమాటో",
+    "టమేటా",
+    "tomoto",
+    "tamato",
     "టొమాటోస్",
     "టమాటాలు"
    ],
@@ -37,6 +44,11 @@ export default {
     "ఉల్లిపాయలు",
     "ఉల్లి",
     "ఎర్రగడ్డ",
+    "ఉల్లిగడ్డ",
+    "ఉల్లిగడ్డలు",
+    "ఎర్రగడ్డలు",
+    "ulligadda",
+    "erragadda",
     "ఆనియన్",
     "ఆనియన్స్"
    ],
@@ -62,6 +74,7 @@ export default {
     "బంగాళాదుంప",
     "ఆలూ",
     "బంగాళదుంపలు",
+    "ఆలుగడ్డలు",
     "పొటాటో",
     "పొటాటోస్"
    ],
@@ -81,6 +94,7 @@ export default {
     "vankayalu",
     "వంకాయ",
     "వంకాయలు",
+    "వంకాయ్",
     "బ్రింజాల్"
    ],
    "category": "veg",
@@ -122,7 +136,11 @@ export default {
     "పచ్చిమిర్చి",
     "మిర్చి",
     "మిరపకాయ",
-    "మిరపకాయలు"
+    "మిరపకాయలు",
+    "పచ్చిమిరపకాయ",
+    "పచ్చిమిరపకాయలు",
+    "పచ్చి మిర్చి",
+    "మిర్చీ"
    ],
    "category": "veg",
    "defaultUnit": "kg",
@@ -136,7 +154,9 @@ export default {
     "carrots",
     "gajar",
     "క్యారెట్",
-    "క్యారెట్లు"
+    "క్యారెట్లు",
+    "కేరట్",
+    "క్యారట్"
    ],
    "category": "veg",
    "defaultUnit": "kg",
@@ -149,6 +169,7 @@ export default {
     "beans",
     "french beans",
     "బీన్స్",
+    "బీన్సు",
     "బీన్"
    ],
    "category": "veg",
@@ -162,7 +183,10 @@ export default {
     "cabbage",
     "cabbages",
     "patta gobi",
-    "క్యాబేజీ"
+    "క్యాబేజీ",
+    "క్యాబేజి",
+    "కేబేజీ",
+    "క్యాబేజీలు"
    ],
    "category": "veg",
    "defaultUnit": "kg",
@@ -177,7 +201,11 @@ export default {
     "gobi",
     "phool gobi",
     "కాలీఫ్లవర్",
-    "గోబీ"
+    "గోబీ",
+    "క్యాలీఫ్లవర్",
+    "కాలిఫ్లవర్",
+    "గోబీ పువ్వు",
+    "gobi puvvu"
    ],
    "category": "veg",
    "defaultUnit": "piece",
@@ -204,7 +232,9 @@ export default {
     "capsicum",
     "bell pepper",
     "simla mirchi",
-    "క్యాప్సికం"
+    "క్యాప్సికం",
+    "క్యాప్సికమ్",
+    "బెంగుళూరు మిర్చి"
    ],
    "category": "veg",
    "defaultUnit": "kg",
@@ -220,7 +250,10 @@ export default {
     "dosakayalu",
     "kheera",
     "దోసకాయ",
-    "దోసకాయలు"
+    "దోసకాయలు",
+    "కీరా",
+    "కీర దోసకాయ",
+    "keera"
    ],
    "category": "veg",
    "defaultUnit": "kg",
@@ -310,6 +343,7 @@ export default {
     "adrak",
     "allam",
     "అల్లం",
+    "అల్లము",
     "జింజర్"
    ],
    "category": "veg",
@@ -342,6 +376,8 @@ export default {
     "nimmakayalu",
     "నిమ్మకాయ",
     "నిమ్మకాయలు",
+    "నిమ్మ",
+    "నిమ్మకాయ్",
     "లెమన్",
     "లెమన్స్"
    ],
@@ -359,6 +395,8 @@ export default {
     "kottimira",
     "kothimira",
     "కొత్తిమీర",
+    "కొత్తిమీర కట్ట",
+    "కొత్తమీర",
     "కొరియాండర్"
    ],
    "category": "veg",
@@ -400,7 +438,8 @@ export default {
     "palak",
     "palakura",
     "palakoora",
-    "పాలకూర"
+    "పాలకూర",
+    "పాలకూర కట్ట"
    ],
    "category": "veg",
    "defaultUnit": "bunch",
@@ -435,6 +474,188 @@ export default {
    "english": "Sweet corn",
    "key": "sweet_corn",
    "telugu": "మొక్కజొన్న"
+  },
+  {
+   "aliases": [
+    "gongura",
+    "gongura leaves",
+    "sorrel",
+    "గోంగూర",
+    "గోంగూర కట్ట"
+   ],
+   "category": "veg",
+   "defaultUnit": "bunch",
+   "english": "Gongura",
+   "key": "gongura",
+   "telugu": "గోంగూర"
+  },
+  {
+   "aliases": [
+    "amaranth",
+    "thotakura",
+    "totakura",
+    "తోటకూర"
+   ],
+   "category": "veg",
+   "defaultUnit": "bunch",
+   "english": "Amaranth leaves",
+   "key": "amaranth",
+   "telugu": "తోటకూర"
+  },
+  {
+   "aliases": [
+    "fenugreek",
+    "methi",
+    "menthikura",
+    "menthi kura",
+    "మెంతికూర",
+    "మెంతి కూర"
+   ],
+   "category": "veg",
+   "defaultUnit": "bunch",
+   "english": "Fenugreek leaves",
+   "key": "fenugreek",
+   "telugu": "మెంతికూర"
+  },
+  {
+   "aliases": [
+    "ivy gourd",
+    "tindora",
+    "dondakaya",
+    "dondakayalu",
+    "దొండకాయ",
+    "దొండకాయలు"
+   ],
+   "category": "veg",
+   "defaultUnit": "kg",
+   "english": "Ivy gourd",
+   "key": "ivy_gourd",
+   "telugu": "దొండకాయ"
+  },
+  {
+   "aliases": [
+    "snake gourd",
+    "potlakaya",
+    "potlakayalu",
+    "పొట్లకాయ",
+    "పొట్లకాయలు"
+   ],
+   "category": "veg",
+   "defaultUnit": "kg",
+   "english": "Snake gourd",
+   "key": "snake_gourd",
+   "telugu": "పొట్లకాయ"
+  },
+  {
+   "aliases": [
+    "broad beans",
+    "chikkudu",
+    "chikkudukaya",
+    "చిక్కుడు",
+    "చిక్కుడుకాయ",
+    "చిక్కుడుకాయలు"
+   ],
+   "category": "veg",
+   "defaultUnit": "kg",
+   "english": "Broad beans",
+   "key": "broad_beans",
+   "telugu": "చిక్కుడుకాయ"
+  },
+  {
+   "aliases": [
+    "pumpkin",
+    "gummadikaya",
+    "గుమ్మడికాయ",
+    "గుమ్మడి"
+   ],
+   "category": "veg",
+   "defaultUnit": "piece",
+   "english": "Pumpkin",
+   "key": "pumpkin",
+   "telugu": "గుమ్మడికాయ"
+  },
+  {
+   "aliases": [
+    "radish",
+    "mullangi",
+    "mooli",
+    "ముల్లంగి"
+   ],
+   "category": "veg",
+   "defaultUnit": "kg",
+   "english": "Radish",
+   "key": "radish",
+   "telugu": "ముల్లంగి"
+  },
+  {
+   "aliases": [
+    "sweet potato",
+    "chilagada dumpa",
+    "chilakada dumpa",
+    "చిలగడదుంప",
+    "చిలకడదుంప"
+   ],
+   "category": "veg",
+   "defaultUnit": "kg",
+   "english": "Sweet potato",
+   "key": "sweet_potato",
+   "telugu": "చిలగడదుంప"
+  },
+  {
+   "aliases": [
+    "spring onion",
+    "spring onions",
+    "ullikadalu",
+    "ఉల్లికాడలు",
+    "ఉల్లికాడ"
+   ],
+   "category": "veg",
+   "defaultUnit": "bunch",
+   "english": "Spring onion",
+   "key": "spring_onion",
+   "telugu": "ఉల్లికాడలు"
+  },
+  {
+   "aliases": [
+    "colocasia",
+    "arbi",
+    "chamadumpa",
+    "చామదుంప",
+    "చేమదుంప"
+   ],
+   "category": "veg",
+   "defaultUnit": "kg",
+   "english": "Colocasia",
+   "key": "colocasia",
+   "telugu": "చామదుంప"
+  },
+  {
+   "aliases": [
+    "cluster beans",
+    "goru chikkudu",
+    "gorchikkudu",
+    "గోరుచిక్కుడు",
+    "గోరు చిక్కుడు"
+   ],
+   "category": "veg",
+   "defaultUnit": "kg",
+   "english": "Cluster beans",
+   "key": "cluster_beans",
+   "telugu": "గోరుచిక్కుడు"
+  },
+  {
+   "aliases": [
+    "dill",
+    "soya kura",
+    "soyakura",
+    "సోయకూర",
+    "సోయా కూర"
+   ],
+   "category": "veg",
+   "defaultUnit": "bunch",
+   "english": "Dill leaves",
+   "key": "dill",
+   "telugu": "సోయకూర"
   },
   {
    "aliases": [
@@ -998,8 +1219,6 @@ export default {
    "clear all",
    "clear bill",
    "delete all",
-   "kotha bill",
-   "new bill",
    "raddu",
    "radhu",
    "remove all",
@@ -1007,7 +1226,6 @@ export default {
    "reset",
    "అన్ని తీసేయి",
    "అన్నీ తీసేయి",
-   "కొత్త బిల్లు",
    "క్యాన్సిల్",
    "క్లియర్",
    "రద్దు"
@@ -1057,6 +1275,19 @@ export default {
    "చేయి",
    "మాత్రమే",
    "మార్చు"
+  ],
+  "CUSTOMER_ASK_WORDS": [
+   "account",
+   "bills",
+   "billulu",
+   "history",
+   "kharchu",
+   "khata",
+   "spent",
+   "ఖర్చు",
+   "ఖాతా",
+   "చరిత్ర",
+   "బిల్లులు"
   ],
   "DAYS_WORDS": [
    "days",
@@ -1234,6 +1465,21 @@ export default {
    "పేరు మీద",
    "పేరుమీద"
   ],
+  "NEXT_WORDS": [
+   "inkokaru",
+   "kotha bill",
+   "nekst",
+   "new bill",
+   "next",
+   "next customer",
+   "taruvati",
+   "tarvata",
+   "ఇంకొకరు",
+   "కొత్త బిల్లు",
+   "తర్వాతి",
+   "నెక్స్ట్",
+   "నెక్స్ట్ కస్టమర్"
+  ],
   "ONE_MORE_WORDS": [
    "another",
    "inko",
@@ -1373,11 +1619,14 @@ export default {
    "వద్దు"
   ],
   "REORDER_WORDS": [
+   "buy",
    "konali",
+   "konalsinavi",
    "refill",
    "reorder",
    "teppinchali",
    "కొనాలి",
+   "కొనాల్సినవి",
    "తెప్పించాలి"
   ],
   "REPEAT_WORDS": [
@@ -1471,6 +1720,22 @@ export default {
    "setting",
    "settings",
    "సెట్టింగ్స్"
+  ],
+  "SETTLE_WORDS": [
+   "all",
+   "clear",
+   "close",
+   "full",
+   "fullga",
+   "motham",
+   "mottham",
+   "pura",
+   "settle",
+   "settled",
+   "క్లియర్",
+   "పూర్తిగా",
+   "మూసేయి",
+   "మొత్తం"
   ],
   "SHOW_WORDS": [
    "choopinchu",

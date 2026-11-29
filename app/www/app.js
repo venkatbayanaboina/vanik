@@ -302,7 +302,7 @@ function handleResult(r) {
   }
   if (r.intent === "customer_payment" && r.ok) go("khata");
   if (r.intent === "stock") go("stock", r.query?.view);
-  else if (r.intent === "navigate" && r.ok) go(r.query.page);
+  else if (r.intent === "navigate" && r.ok) { if (r.query.period) state.period = r.query.period; go(r.query.page); }
   else if (r.ok && r.query?.id && (r.intent === "open_customer" || r.query.kind === "due")) { go("khata"); openCustomer(r.query.id); }
   else if (r.intent === "query" && r.ok && r.query?.kind === "due") go("khata");
   else if (r.intent === "query" && r.ok) { state.period = "today"; go("book"); }
@@ -437,7 +437,7 @@ $("#open-keys").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------- saving with a name / split
-const APP_VERSION = "0.9.0";
+const APP_VERSION = "1.0.0";
 const MODE_LABEL = (m) => T(...(PAY[m] || [m, m]));
 
 async function confirmWith(body) {
@@ -497,6 +497,7 @@ async function openSaveSheet() {
 $("#pay-more").addEventListener("click", openSaveSheet);
 
 // ---------------------------------------------------------------- credit (khata)
+const shortDate = (iso) => `${Number(iso.slice(8))}/${Number(iso.slice(5, 7))}${iso.slice(0, 4) !== todayIso().slice(0, 4) ? `/${iso.slice(2, 4)}` : ""}`;
 async function loadKhata() {
   const kind = state.kind || "customer";
   const sup = kind === "supplier";
@@ -515,8 +516,11 @@ async function loadKhata() {
     body.push(h("div", { class: "card" }, shown.map((p) => h("button", { type: "button", class: "row", onclick: () => openCustomer(p.id) },
       h("div", { class: "avatar", "aria-hidden": "true" }, [...p.name][0].toUpperCase()),
       h("div", { class: "row-main" }, h("div", { class: "row-title" }, p.name),
-        p.due && Number(p.balance) > 0 ? h("div", { class: `row-sub ${p.due < todayIso() ? "due" : ""}` }, `${T("గడువు", "due")} ${p.due}`)
-          : p.phone ? h("div", { class: "row-sub" }, p.phone) : null),
+        h("div", { class: `row-sub ${p.due && p.due < todayIso() && Number(p.balance) > 0 ? "due" : ""}` }, [
+          `${p.bills} ${T("బిల్లులు", "bills")}`,
+          Number(p.balance) > 0 && p.since ? T(`${shortDate(p.since)} నుంచి బాకీ`, `owing since ${shortDate(p.since)}`) : "",
+          p.due && Number(p.balance) > 0 ? `${T("గడువు", "due")} ${shortDate(p.due)}` : "",
+        ].filter(Boolean).join(" · "))),
       h("div", { class: `row-amt ${Number(p.balance) > 0 ? "due" : "settled"}` }, Number(p.balance) > 0 ? `₹${fmt(p.balance)}` : "✓")))));
   } else {
     body.push(h("div", { class: "empty" }, h("p", {}, q ? T("ఎవరూ దొరకలేదు", "No one found")
@@ -558,7 +562,20 @@ async function openCustomer(id) {
     const wd = WEEKDAY[state.lang][new Date(`${d}T00:00:00Z`).getUTCDay()];
     return d === todayIso() ? T("ఈరోజు", "Today") : `${wd} ${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
   };
-  const history = c.timeline.days.map((d) => h("div", { class: "day-block" },
+  const MONTH_TE = ["జనవరి", "ఫిబ్రవరి", "మార్చి", "ఏప్రిల్", "మే", "జూన్", "జూలై", "ఆగస్టు", "సెప్టెంబర్", "అక్టోబర్", "నవంబర్", "డిసెంబర్"];
+  const MONTH_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const monthName = (iso) => `${(state.lang === "te" ? MONTH_TE : MONTH_EN)[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+  const withMonths = (blocks, dayOf) => {
+    const out = [];
+    let month = null;
+    for (const b of blocks) {
+      const m = dayOf(b).slice(0, 7);
+      if (m !== month) { month = m; out.push(h("div", { class: "month-head" }, monthName(dayOf(b)))); }
+      out.push(b.el);
+    }
+    return out;
+  };
+  const historyBlocks = c.timeline.days.map((d) => ({ day: d.day, el: h("div", { class: "day-block" },
     h("div", { class: "day-head" }, h("span", {}, dayLabel(d.day)),
       h("span", {}, T("ఆ రోజు బాకీ ", "Balance "), h("b", { class: Number(d.balance) > 0 ? "due" : "settled" }, `₹${fmt(d.balance)}`))),
     h("div", { class: "card" }, d.entries.map((e) => {
@@ -574,15 +591,36 @@ async function openCustomer(id) {
         h("div", { class: "row-main" }, h("div", { class: "row-title" }, title), h("div", { class: "row-sub" }, sub)),
         h("div", { class: `row-amt ${plus ? "due" : "settled"}` }, `${plus ? "+" : "−"}₹${fmt(e.amount)}`),
         open ? h("span", { class: "chev", "aria-hidden": "true" }, "›") : null);
-    }))));
+    }))) }));
+  const history = withMonths(historyBlocks, (b) => b.day);
+  const summary = h("div", { class: "tiles" },
+    statTile(T("బిల్లులు", "Bills"), String(c.bills), null),
+    statTile(T("మొత్తం కొన్నది", "Spent in all"), `₹${fmt(Number(c.spent).toFixed(0))}`, null),
+    statTile(sup ? T("మీరు ఇవ్వాల్సింది", "You owe") : T("బాకీ", "Owes"), `₹${fmt(c.balance)}`, null, c.since ? T(`${shortDate(c.since)} నుంచి`, `since ${shortDate(c.since)}`) : ""),
+    statTile(T("చివరి బిల్లు", "Last bill"), c.last ? shortDate(c.last) : "—", null));
+  const billBlocks = c.billList.map((b) => ({ day: b.day, // newest first el: h("button", { type: "button", class: "row", onclick: () => openBill(b.id) },
+    h("div", { class: "row-main" }, h("div", { class: "row-title" }, `#${b.id} · ${dayLabel(b.day)} ${b.time}`),
+      h("div", { class: "row-sub" }, b.items.map((i) => (state.lang === "te" ? i.telugu : i.english)).join(", "))),
+    h("span", { class: `pill ${b.payments.length > 1 ? "split" : b.payments[0]?.mode || "cash"}` }, MODE_LABEL(b.payments.length > 1 ? "split" : b.payments[0]?.mode || "cash")),
+    h("div", { class: "row-amt" }, `₹${fmt(b.payable)}`), h("span", { class: "chev", "aria-hidden": "true" }, "›")) }));
+  const allBills = h("details", { class: "all-bills" }, h("summary", {}, `${T("అన్ని బిల్లులు", "All bills")} · ${c.billList.length}`),
+    h("div", { class: "card" }, withMonths(billBlocks, (b) => b.day)));
   const unpaidAll = c.timeline.unpaid.filter((u) => u.billId);
   const unpaid = unpaidAll.slice(-8).reverse(); // newest first; the rest are in the day list below
   const statement = () => shareText([`${state.settings.shopName || "MandiMate"} · ${c.name}`, "",
     ...[...c.entries].reverse().map((e) => `${e.day}  ${{ credit: T("అప్పు", "Credit"), purchase: T("సరుకు", "Stock"), paid_out: T("ఇచ్చింది", "Paid"), payment: T("జమ", "Paid") }[e.kind]}  ${["credit", "purchase"].includes(e.kind) ? "+" : "−"}₹${fmt(e.amount)}`),
     "", `${T("బాకీ", "Balance")}: ₹${fmt(c.balance)}`].join("\n"), c.phone);
+  const settle = async () => {
+    try {
+      await api(`/api/customers/${id}/${sup ? "payout" : "payments"}`, { method: "POST", body: JSON.stringify({ amount: c.balance, mode }) });
+      close(); vibrate([10, 30, 10]); loadKhata();
+      toast(T(`${c.name} ఖాతా క్లియర్ అయ్యింది`, `${c.name}'s account cleared`), true);
+    } catch (e) { toast(e.message, false); }
+  };
   const close = openSheet(c.name,
-    h("div", { class: "preview" }, h("span", {}, sup ? T("మీరు ఇవ్వాల్సింది", "You owe") : T("బాకీ", "Owes")),
-      h("strong", { class: Number(c.balance) > 0 ? "due" : "settled" }, `₹${fmt(c.balance)}`)),
+    summary,
+    Number(c.balance) > 0 ? h("button", { type: "button", class: "btn quiet", onclick: settle },
+      sup ? T(`మొత్తం ₹${fmt(c.balance)} ఇచ్చాను`, `Paid all ₹${fmt(c.balance)}`) : T(`మొత్తం ₹${fmt(c.balance)} కట్టారు · క్లియర్`, `Paid all ₹${fmt(c.balance)} · clear`)) : null,
     h("div", { class: "set-h" }, sup ? T("డబ్బు ఇచ్చారు", "Money paid") : T("డబ్బు వచ్చింది", "Money received")),
     h("div", { class: "field" }, h("span", {}, "₹"), amount, modeSeg),
     h("button", { type: "button", class: "btn primary", onclick: receive }, sup ? T("ఇచ్చినట్టు రాయి", "Record payment") : T("జమ చేయి", "Record payment")),
@@ -595,6 +633,7 @@ async function openCustomer(id) {
     unpaid.length ? h("div", { class: "set-h" }, `${T("ఇంకా కట్టాల్సిన బిల్లులు", "Bills still due")} · ${unpaidAll.length}`) : null,
     unpaid.length ? h("div", { class: "chips" }, unpaid.map((u) => h("button", { type: "button", onclick: () => openBill(u.billId) },
       `#${u.billId} · ${dayLabel(u.day)} · `, h("b", { class: "due" }, `₹${fmt(u.left)}`)))) : null,
+    c.billList.length ? allBills : null,
     history.length ? h("div", { class: "set-h" }, T("రోజు వారీ ఖాతా", "Day by day")) : null,
     ...history);
 }
@@ -1261,6 +1300,11 @@ async function loadNotebook() {
     statTile(T("అప్పు ఇచ్చింది / వచ్చింది", "Credit given / got"), `₹${compact(Number(a.credit_given))} / ₹${compact(Number(a.credit_collected))}`, null));
 
   const body = [];
+  // ask by tapping (same answers as by voice or typing)
+  const asks = [["ఈరోజు లాభం ఎంత", "today's profit"], ["ఈ వారం లాభం ఎంత", "profit this week"], ["ఈ నెల లాభం ఎంత", "profit this month"],
+    ["ఏవి ఎక్కువ అమ్ముడుపోయాయి", "best sellers"], ["నష్టం ఎందుకు", "why a loss"], ["ఎవరెవరు ఎంత బాకీ", "who owes what"], ["ఏమి కొనాలి", "what to buy"]];
+  body.push(h("div", { class: "ask-chips", role: "group", "aria-label": T("అడగండి", "Ask") }, asks.map(([te, en]) =>
+    h("button", { type: "button", onclick: () => send(state.lang === "te" ? te : en, false) }, state.lang === "te" ? te : en))));
   body.push(h("button", { type: "button", class: "btn explain", onclick: () => openPnl(a) }, T("లాభం / నష్టం వివరంగా", "Explain profit & loss")));
   const actions = h("div", { class: "actions" },
     h("button", { type: "button", class: "btn quiet", onclick: openExpense }, T("+ ఖర్చు", "+ Expense")),
@@ -1705,7 +1749,7 @@ function startBrowser(gen) {
 // Sarvam path: record WAV ourselves, detect when the speaker stops, transcribe.
 // The shopkeeper stands close to the phone, so their voice is much louder than the
 // shop: the first 300 ms measure the background, and only sound well above it
-// counts as speech. Tap mode stops ~1.5 s after they finish (or after 7 s of
+// counts as speech. Tap mode stops ~2 s after they finish (or after 7 s of
 // nothing); hold mode records until the finger lifts.
 let capture = null;
 async function startRecording(gen, hold) {
@@ -1720,7 +1764,7 @@ async function startRecording(gen, hold) {
     }
     if (peak > threshold) { spoke = true; quietSince = seconds; }
     if (state.holding) return;
-    if (spoke && seconds - quietSince > 1.5) stopListening();
+    if (spoke && seconds - quietSince > 2.0) stopListening(); // 2 s: shopkeepers pause mid-sentence
     else if (!spoke && seconds > 7) stopListening();
     else if (seconds >= MAX_SECONDS) stopListening();
   };
