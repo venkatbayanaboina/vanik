@@ -37,6 +37,7 @@ def vocab_json() -> dict:
                 "english": i.english,
                 "telugu": i.telugu,
                 "defaultUnit": i.default_unit.value,
+                "category": i.category,
                 "aliases": list(i.aliases) + list(vocab.STT_ITEM_ALIASES.get(i.key, ())),
             }
             for i in vocab.ITEMS

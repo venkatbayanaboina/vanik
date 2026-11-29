@@ -5,7 +5,9 @@ import { F } from "./core/frac.js";
 import { Assistant, asDict, salesSummary, serializeBill } from "./core/assistant.js";
 import { BillingError, Rate, Unit, convertible } from "./core/billing.js";
 import { ITEMS, ITEMS_BY_KEY, nameProblem, normalise, setCustomItems } from "./core/parser.js";
-import { MemoryStorage, Store, addDays } from "./core/store.js";
+import { MemoryStorage, Store, addDays, istDate, istTime } from "./core/store.js";
+import { buildMessages, callModel, toCommands } from "./core/llm.js";
+import { sarvamKey } from "./voice.js";
 
 function storage() {
   try {
@@ -47,7 +49,7 @@ function editLine(position, body) {
 }
 
 const routes = [
-  ["POST", /^\/api\/command$/, (_, b) => asDict(assistant.handle(String(b.text || ""), VENDOR))],
+  ["POST", /^\/api\/command$/, (_, b) => understand(String(b.text || ""))],
   ["GET", /^\/api\/bill$/, () => {
     const d = store.loadDraft(VENDOR);
     return { bill: d.lines.length ? serializeBill(d) : null, awaiting_rate: store.getSession(VENDOR).awaiting_rate || [] };
@@ -61,8 +63,14 @@ const routes = [
     return { bill: d.lines.length ? serializeBill(d) : null };
   }],
   ["POST", /^\/api\/bill\/confirm$/, (_, b) => {
-    const r = asDict(assistant.handle(`confirm ${b.payment_mode || "cash"}`, VENDOR));
-    if (!r.ok) throw new HttpError(409, r.reply.en);
+    // buttons: {payment_mode} for one mode, or {payments:[{mode,amount}], rest, customer}
+    const payments = (b.payments || []).filter((p) => p && p.amount && String(p.amount).trim())
+      .map((p) => ({ mode: p.mode, amount: String(p.amount).trim() }));
+    const cmd = { intent: "confirm", lang: b.lang || "te", payments, rest: b.rest || (payments.length ? null : b.payment_mode || "cash"),
+      payment: b.payment_mode || null, customer: b.customer ? String(b.customer).trim() : null };
+    store.setSession(VENDOR, { ...store.getSession(VENDOR), pending_save: null });
+    const r = asDict(assistant.run(cmd, `[button] ${JSON.stringify(b)}`, VENDOR, "button"));
+    if (!r.ok) throw new HttpError(409, r.lang === "te" ? r.reply.te : r.reply.en);
     return r;
   }],
   ["POST", /^\/api\/bill\/cancel$/, () => asDict(assistant.handle("cancel", VENDOR))],
@@ -91,6 +99,130 @@ const routes = [
     return { item: m[1], removed: true };
   }],
 ];
+
+// ---------------------------------------------------------------- customers + history
+
+const customerJson = (c) => ({ id: c.id, name: c.name, phone: c.phone || "",
+  balance: store.balance(VENDOR, c.id).round(2).toString() });
+
+routes.push(
+  ["GET", /^\/api\/customers$/, () => store.customers(VENDOR).map(customerJson)
+    .sort((a, b) => Number(b.balance) - Number(a.balance) || a.name.localeCompare(b.name))],
+  ["GET", /^\/api\/customers\/(c\d+)$/, (m) => {
+    const c = store.getCustomer(VENDOR, m[1]);
+    if (!c) throw new HttpError(404, "no such customer");
+    const bills = store.recentBills(VENDOR, 1000).filter((b) => b.customerId === c.id);
+    const entries = store.ledger(VENDOR, c.id).map((e) => ({ ...e, time: istTime(new Date(e.at)), day: istDate(new Date(e.at)) }));
+    return { ...customerJson(c), entries: entries.reverse(),
+      bills: bills.map((b) => ({ id: b.id, day: b.day, payable: b.bill.payable.toString(), payments: b.payments })) };
+  }],
+  ["POST", /^\/api\/customers$/, (_, b) => {
+    const c = store.customerByName(VENDOR, b.name);
+    if (!c) throw new HttpError(422, "name needed");
+    if (b.phone != null) store.updateCustomer(VENDOR, c.id, { phone: String(b.phone).trim() });
+    return customerJson(store.getCustomer(VENDOR, c.id));
+  }],
+  ["PUT", /^\/api\/customers\/(c\d+)$/, (m, b) => {
+    const fields = {};
+    if (b.name && String(b.name).trim()) fields.name = String(b.name).trim();
+    if (b.phone != null) fields.phone = String(b.phone).trim();
+    const c = store.updateCustomer(VENDOR, m[1], fields);
+    if (!c) throw new HttpError(404, "no such customer");
+    return customerJson(c);
+  }],
+  ["POST", /^\/api\/customers\/(c\d+)\/payments$/, (m, b) => {
+    if (!store.getCustomer(VENDOR, m[1])) throw new HttpError(404, "no such customer");
+    let amount;
+    try { amount = F(String(b.amount).trim()); } catch { throw new HttpError(422, "invalid amount"); }
+    if (!amount.gt(0)) throw new HttpError(422, "invalid amount");
+    store.recordPayment(VENDOR, m[1], amount.toString(), b.mode === "upi" ? "upi" : "cash");
+    return customerJson(store.getCustomer(VENDOR, m[1]));
+  }],
+  ["GET", /^\/api\/bills\/(\d+)$/, (m) => {
+    const b = store.getBill(VENDOR, Number(m[1]));
+    if (!b) throw new HttpError(404, "no such bill");
+    return { id: b.id, day: b.day, time: istTime(b.confirmedAt), payments: b.payments,
+      customer: b.customerId ? store.getCustomer(VENDOR, b.customerId)?.name || null : null, bill: serializeBill(b.bill) };
+  }],
+  ["GET", /^\/api\/settings$/, () => store.settings(VENDOR)],
+  ["PUT", /^\/api\/settings$/, (_, b) => store.saveSettings(VENDOR, b)],
+  ["POST", /^\/api\/restore$/, (_, b) => {
+    try { store.importAll(VENDOR, typeof b.backup === "string" ? JSON.parse(b.backup) : b.backup); }
+    catch (e) { throw new HttpError(422, `not a MandiMate backup (${e.message})`); }
+    setCustomItems(store.customItems(VENDOR));
+    return { ok: true };
+  }],
+  ["POST", /^\/api\/erase$/, () => { store.eraseAll(VENDOR); setCustomItems([]); return { ok: true }; }],
+);
+
+// ---------------------------------------------------------------- understanding
+
+const llm = { key: null, fetchImpl: null, history: [], off: false };
+/** Tests: a fixed key and a fake fetch. */
+export function configureUnderstanding(opts) { Object.assign(llm, opts); }
+
+function pendingQuestion() {
+  const session = store.getSession(VENDOR);
+  if (session.pending_save?.need === "customer") return "Whose name should the credit be written in? (answer_name)";
+  if (session.pending_save?.need === "rest") return "How is the remaining amount paid: cash, UPI or credit?";
+  const waiting = session.awaiting_rate || [];
+  if (waiting.length) return `What is the rate for ${ITEMS_BY_KEY[waiting[0].item]?.english || waiting[0].item}?`;
+  return null;
+}
+
+/** Products the model heard that are not in the catalog: add them (or reuse a match). */
+function resolveNewItems(understood) {
+  const keys = {};
+  for (const n of understood.newItems) {
+    const why = nameProblem(n.name);
+    if (why.startsWith("taken:")) { keys[n.key] = why.slice(6); continue; }
+    if (why) return false;
+    const telugu = /[\u0C00-\u0C7F]/.test(n.name);
+    const unit = { g: Unit.KG, ml: Unit.L }[n.unit] || n.unit;
+    const made = saveItem({ telugu: telugu ? n.name : "", english: telugu ? "" : n.name, unit, names: "" });
+    keys[n.key] = made.item.key;
+  }
+  for (const cmd of understood.commands) for (const line of cmd.lines) if (keys[line.item]) line.item = keys[line.item];
+  return true;
+}
+
+function combine(results) {
+  const last = results[results.length - 1];
+  const join = (f) => results.map(f).filter(Boolean).join(" ");
+  return { ...last, en: join((r) => r.en), te: join((r) => r.te), ok: results.every((r) => r.ok),
+    short_en: results.length > 1 ? join((r) => r.short_en || r.en) : last.short_en,
+    short_te: results.length > 1 ? join((r) => r.short_te || r.te) : last.short_te,
+    notes: results.flatMap((r) => r.notes || []) };
+}
+
+/**
+ * One utterance -> reply. With a Sarvam key and the internet, the language model
+ * reads it (any phrasing, mixed languages); its numbers are checked against what
+ * was said. Without either, or if its reading fails a check, the rules read it.
+ */
+async function understand(text) {
+  const key = llm.key ?? sarvamKey();
+  const smart = store.settings(VENDOR).smart !== false;
+  const online = typeof navigator === "undefined" || navigator.onLine !== false;
+  if (text.trim() && key && smart && online && !llm.off) {
+    try {
+      const draft = store.loadDraft(VENDOR);
+      const context = { bill: draft.lines.length ? serializeBill(draft) : null, pending: pendingQuestion(),
+        customers: store.customers(VENDOR).map((c) => c.name), history: llm.history };
+      const json = await callModel(buildMessages(text, context), key, llm.fetchImpl ? { fetchImpl: llm.fetchImpl } : {});
+      const understood = toCommands(json, text);
+      if (understood && resolveNewItems(understood)) {
+        llm.history = [...llm.history, [text, JSON.stringify(json)]].slice(-2);
+        const results = understood.commands.map((cmd) => assistant.run(cmd, text, VENDOR, "llm"));
+        return asDict(combine(results));
+      }
+    } catch (e) {
+      if (e.code === "fatal") llm.off = true; // bad key / no credits: rules until the key changes
+    }
+  }
+  return asDict(assistant.handle(text, VENDOR));
+}
+export const resetUnderstanding = () => { llm.off = false; llm.history = []; };
 
 const itemJson = (i) => ({ key: i.key, telugu: i.telugu, english: i.english, unit: i.defaultUnit,
   custom: Boolean(i.custom), names: i.extra || [] });

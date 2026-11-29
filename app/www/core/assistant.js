@@ -9,7 +9,8 @@ import { ITEMS_BY_KEY, parse } from "./parser.js";
 import { addDays, istTime } from "./store.js";
 
 const PAYMENT_TE = { cash: "నగదు", upi: "యూపీఐ", credit: "అప్పు" };
-const UNIT_TE = { kg: "కిలో", g: "గ్రాములు", piece: "", dozen: "డజను", bunch: "కట్టలు" };
+const PAYMENT_EN = { cash: "cash", upi: "UPI", credit: "credit" };
+const UNIT_TE = { kg: "కిలో", g: "గ్రాములు", piece: "", dozen: "డజను", bunch: "కట్టలు", l: "లీటర్", ml: "ఎంఎల్", packet: "ప్యాకెట్లు" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export const teName = (item) => ITEMS_BY_KEY[item]?.telugu ?? item;
@@ -32,7 +33,11 @@ export function teRate(rate) {
     const [, base] = toBase(rate.perQty, rate.perUnit);
     return `కిలో ${fmtMoney(rate.amount.div(base))} రూపాయలు`;
   }
-  const unitWord = { piece: "ఒక్కటి", dozen: "డజను", bunch: "కట్ట" }[rate.perUnit];
+  if (rate.perUnit === Unit.L || rate.perUnit === Unit.ML) {
+    const [, base] = toBase(rate.perQty, rate.perUnit);
+    return `లీటర్ ${fmtMoney(rate.amount.div(base))} రూపాయలు`;
+  }
+  const unitWord = { piece: "ఒక్కటి", dozen: "డజను", bunch: "కట్ట", packet: "ప్యాకెట్" }[rate.perUnit];
   if (!rate.perQty.eq(1)) return `${fmtQty(rate.perQty)} ${UNIT_TE[rate.perUnit]} ${fmtMoney(rate.amount)} రూపాయలు`;
   return `${unitWord} ${fmtMoney(rate.amount)} రూపాయలు`;
 }
@@ -40,7 +45,7 @@ export function teRate(rate) {
 const teBills = (n) => (n === 1 ? `${n} బిల్లు` : `${n} బిల్లులు`);
 const plural = (n, word) => (n === 1 ? `${n} ${word}` : `${n} ${word}s`);
 const capitalize = (s) => s[0].toUpperCase() + s.slice(1);
-const defaultBasis = (unit) => (unit === Unit.KG || unit === Unit.G ? Unit.KG : unit);
+const defaultBasis = (unit) => (unit === Unit.KG || unit === Unit.G ? Unit.KG : unit === Unit.ML ? Unit.L : unit);
 
 export function serializeBill(bill) {
   return {
@@ -77,8 +82,17 @@ export function asDict(r) {
     reply: { en: r.en, te: r.te },
     speak: { en: r.short_en || r.en, te: r.short_te || r.te },
     bill: r.bill, notes: r.notes, query: r.query, awaiting_rate: r.awaiting_rate,
-    saved_bill_id: r.saved_bill_id,
+    saved_bill_id: r.saved_bill_id, payments: r.payments || null, customer: r.customer || null,
   };
+}
+
+const NAME_NOISE = /\b(peru|meeda|mida|name|save|cheyyi|cheyi|rayi|raayi|garu|anna|amma|on|in|for|the|bill|please|account|khata)\b|పేరు|మీద|సేవ్|చేయి|చెయ్యి|రాయి|రాయండి|గారు|అన్న|ఖాతా|[.,!?]/giu;
+
+/** "రమేష్ పేరు మీద" / "Ramesh garu" -> "రమేష్" / "Ramesh"; "" if it does not look like a name. */
+export function cleanName(text) {
+  const t = String(text || "").normalize("NFC").replace(NAME_NOISE, " ").replace(/\s+/g, " ").trim();
+  if (!t || /\d/.test(t) || t.split(" ").length > 3) return "";
+  return t.replace(/(^|\s)([a-z])/g, (_, s, c) => s + c.toUpperCase());
 }
 
 export class Assistant {
@@ -87,8 +101,13 @@ export class Assistant {
   }
 
   handle(text, vendor = "demo") {
-    const cmd = parse(text);
-    const r = this._dispatch(cmd, vendor);
+    return this.run(parse(text), text, vendor);
+  }
+
+  /** Runs an already-understood command (from the rules or the language model). */
+  run(cmd, text, vendor = "demo", source = "rules") {
+    const r = this._pending(cmd, text, vendor) || this._dispatch(cmd, vendor);
+    r.source = r.source === "rules" ? source : r.source;
     if (r.bill === null) {
       const draft = this.store.loadDraft(vendor);
       r.bill = draft.lines.length ? serializeBill(draft) : null;
@@ -106,7 +125,20 @@ export class Assistant {
       return reply("cancel", had ? "Bill cleared." : "There was no open bill.",
         had ? "బిల్లు రద్దు చేశాను." : "తెరిచిన బిల్లు లేదు.", lang);
     }
-    if (cmd.intent === "confirm") return this._confirm(vendor, cmd.payment, lang);
+    if (cmd.intent === "unclear") {
+      return reply("unclear", cmd.question?.en || "Sorry, please say that again.",
+        cmd.question?.te || "క్షమించండి, మళ్ళీ చెప్పండి.", lang, { ok: false });
+    }
+    if (cmd.intent === "confirm" && cmd.answerOnly) {
+      return reply("unclear", "Noted the name, but no bill is waiting for it. Say 'save on <name>'.",
+        "పేరు విన్నాను, కానీ సేవ్ చేయాల్సిన బిల్లు అడగలేదు. 'పేరు మీద సేవ్ చేయి' అని చెప్పండి.", lang, { ok: false });
+    }
+    if (cmd.intent === "confirm") {
+      return this._save(vendor, { payments: cmd.payments || [], rest: cmd.rest ?? (cmd.payments?.length ? null : cmd.payment),
+        customer: cmd.customer, explicit: Boolean(cmd.payment || cmd.payments?.length) }, lang);
+    }
+    if (cmd.intent === "customer_payment") return this._received(vendor, cmd.customer, cmd.amount, cmd.payment, lang);
+    if (cmd.intent === "query" && cmd.query?.kind === "due") return this._dues(vendor, cmd.query.customer, lang);
     if (cmd.intent === "query" && cmd.query) return this._query(vendor, cmd.query, lang);
     if (cmd.intent === "remove") return this._remove(vendor, cmd.removed, lang);
     if (cmd.intent === "read_bill") return this._readBill(vendor, lang);
@@ -194,7 +226,7 @@ export class Assistant {
       if (existing) {
         let verbEn;
         let verbTe;
-        if (cmd.addMore && convertible(unit, existing.unit)) {
+        if ((pl.add ?? cmd.addMore) && convertible(unit, existing.unit)) {
           const [, addBase] = toBase(qty, unit);
           const [, one] = toBase(F(1), existing.unit);
           existing.qty = existing.qty.add(addBase.div(one));
@@ -334,21 +366,125 @@ export class Assistant {
 
   // ------------------------------------------------------------------ confirm
 
-  _confirm(vendor, payment, lang) {
+  // ------------------------------------------------------------------ saving
+
+  /** An answer to the question the last save asked ("whose name?", "how is the rest paid?"). */
+  _pending(cmd, text, vendor) {
+    const session = this.store.getSession(vendor);
+    const p = session.pending_save;
+    if (!p) return null;
+    if (cmd.intent === "cancel") return null; // handled as usual: clears the bill and the question
+    const lang = cmd.lang;
+    if (cmd.intent === "confirm") {
+      // a full answer: merge it with what we already knew
+      return this._save(vendor, { payments: cmd.payments?.length ? cmd.payments : p.payments,
+        rest: cmd.rest ?? (cmd.payments?.length ? null : cmd.payment) ?? p.rest,
+        customer: cmd.customer || p.customer, explicit: true }, lang);
+    }
+    if (p.need === "customer" && !["order", "remove", "query", "read_bill", "customer_payment"].includes(cmd.intent)) {
+      const name = cleanName(text);
+      if (name) return this._save(vendor, { ...p, customer: name, explicit: true }, lang);
+    }
+    if (p.need === "rest" && cmd.payment) return this._save(vendor, { ...p, rest: cmd.payment, explicit: true }, lang);
+    // something else: forget the question, do what was asked
+    this.store.setSession(vendor, { ...session, pending_save: null });
+    return null;
+  }
+
+  /**
+   * Saves the open bill. payments: [{mode, amount}] said with an amount; rest: the
+   * mode for whatever is left (or the whole bill); customer: a name. Credit needs a
+   * name; a part payment needs to know how the rest is paid; it asks for either.
+   */
+  _save(vendor, { payments = [], rest = null, customer = null, explicit = false }, lang) {
     const session = this.store.getSession(vendor);
     const awaiting = session.awaiting_rate || [];
     if (awaiting.length) {
       return reply("confirm", `I still need the rate for ${awaiting.map((a) => enName(a.item)).join(", ")}.`,
         `${teName(awaiting[0].item)} ధర ఇంకా చెప్పలేదు.`, lang, { ok: false });
     }
-    const mode = payment || "cash";
-    const saved = this.store.confirmDraft(vendor, mode);
-    if (!saved) return reply("confirm", "There is no open bill to save.", "సేవ్ చేయడానికి బిల్లు లేదు.", lang, { ok: false });
+    const draft = this.store.loadDraft(vendor);
+    if (!draft.lines.length) return reply("confirm", "There is no open bill to save.", "సేవ్ చేయడానికి బిల్లు లేదు.", lang, { ok: false });
+    const payable = draft.payable;
+    const paid = payments.reduce((a, p) => a.add(F(String(p.amount))), F(0));
+    if (paid.gt(payable)) {
+      return reply("confirm", `₹${fmtMoney(paid)} is more than the bill (₹${fmtMoney(payable)}). Please say it again.`,
+        `${fmtMoney(paid)} రూపాయలు బిల్లు (${fmtMoney(payable)}) కంటే ఎక్కువ. మళ్ళీ చెప్పండి.`, lang, { ok: false });
+    }
+    const left = payable.sub(paid);
+    const parts = payments.map((p) => ({ mode: p.mode, amount: F(String(p.amount)) }));
+    let restMode = rest;
+    if (left.gt(0) && !restMode) {
+      if (customer && parts.length) restMode = "credit"; // "Ramesh paid 200 by UPI": the rest is on his account
+      else if (!parts.length) restMode = "cash";
+      else {
+        this.store.setSession(vendor, { ...session, pending_save: { payments, rest, customer, need: "rest" } });
+        return reply("ask", `₹${fmtMoney(paid)} received. How is the remaining ₹${fmtMoney(left)} paid: cash, UPI or credit?`,
+          `${fmtMoney(paid)} వచ్చింది. మిగతా ${fmtMoney(left)} రూపాయలు నగదా, యూపీఐనా, అప్పా?`, lang, { ok: true });
+      }
+    }
+    if (left.gt(0)) parts.push({ mode: restMode, amount: left });
+    const merged = [];
+    for (const p of parts) {
+      const same = merged.find((m) => m.mode === p.mode);
+      if (same) same.amount = same.amount.add(p.amount); else merged.push({ ...p });
+    }
+    const credit = merged.find((m) => m.mode === "credit");
+    if (credit && !customer) {
+      this.store.setSession(vendor, { ...session, pending_save: { payments, rest, customer, need: "customer" } });
+      return reply("ask", `₹${fmtMoney(credit.amount)} on credit. Whose name should I write it in?`,
+        `${fmtMoney(credit.amount)} రూపాయలు అప్పు. ఎవరి పేరు మీద రాయాలి?`, lang, { ok: true });
+    }
+    const who = customer ? this.store.customerByName(vendor, customer) : null;
+    const saved = this.store.confirmDraft(vendor, merged.map((m) => ({ mode: m.mode, amount: fmtMoney(m.amount) })), who?.id || null);
     this.store.setSession(vendor, {});
-    const note = payment ? [] : ["Saved as a cash sale. Say 'UPI' or 'credit' to record another payment mode."];
-    return reply("confirm", `Saved bill #${saved.id}: ₹${fmtMoney(saved.bill.payable)}, ${mode}.`,
-      `బిల్లు ${saved.id} సేవ్ అయ్యింది: ${fmtMoney(saved.bill.payable)} రూపాయలు, ${PAYMENT_TE[mode]}.`, lang,
-      { bill: serializeBill(saved.bill), notes: note, saved_bill_id: saved.id });
+    const howEn = merged.length === 1 ? PAYMENT_EN[merged[0].mode]
+      : merged.map((m) => `${PAYMENT_EN[m.mode]} ₹${fmtMoney(m.amount)}`).join(", ");
+    const howTe = merged.length === 1 ? PAYMENT_TE[merged[0].mode]
+      : merged.map((m) => `${PAYMENT_TE[m.mode]} ${fmtMoney(m.amount)}`).join(", ");
+    let en = `Saved bill #${saved.id}: ₹${fmtMoney(payable)}, ${howEn}${who ? `, ${who.name}` : ""}.`;
+    let te = `బిల్లు ${saved.id} సేవ్ అయ్యింది: ${fmtMoney(payable)} రూపాయలు, ${howTe}${who ? `, ${who.name}` : ""}.`;
+    if (credit && who) {
+      const owes = this.store.balance(vendor, who.id);
+      en += ` ${who.name} now owes ₹${fmtMoney(owes)}.`;
+      te += ` ${who.name} మొత్తం బాకీ ${fmtMoney(owes)} రూపాయలు.`;
+    }
+    const notes = explicit ? [] : ["Saved as a cash sale. Say 'UPI' or 'credit' to record another payment mode."];
+    return reply("confirm", en, te, lang, { bill: serializeBill(saved.bill), notes, saved_bill_id: saved.id,
+      payments: merged.map((m) => ({ mode: m.mode, amount: fmtMoney(m.amount) })), customer: who?.name || null });
+  }
+
+  _received(vendor, name, amount, mode, lang) {
+    const who = name ? this.store.customerByName(vendor, name, false) : null;
+    if (!who) {
+      return reply("customer_payment", name ? `I have no customer called ${name}.` : "Whose payment is this?",
+        name ? `${name} అనే కస్టమర్ లేరు.` : "ఎవరు కట్టారు?", lang, { ok: false });
+    }
+    this.store.recordPayment(vendor, who.id, String(amount), mode || "cash");
+    const owes = this.store.balance(vendor, who.id);
+    const left = owes.gt(0) ? `still owes ₹${fmtMoney(owes)}` : owes.eq(0) ? "owes nothing now" : `has paid ₹${fmtMoney(F(0).sub(owes))} extra`;
+    const leftTe = owes.gt(0) ? `ఇంకా ${fmtMoney(owes)} రూపాయలు బాకీ` : owes.eq(0) ? "బాకీ ఏమీ లేదు" : "ఎక్కువ కట్టారు";
+    return reply("customer_payment", `Got ₹${fmtMoney(F(String(amount)))} from ${who.name}; ${left}.`,
+      `${who.name} నుంచి ${fmtMoney(F(String(amount)))} రూపాయలు వచ్చాయి; ${leftTe}.`, lang);
+  }
+
+  _dues(vendor, name, lang) {
+    if (name) {
+      const who = this.store.customerByName(vendor, name, false);
+      if (who) {
+        const owes = this.store.balance(vendor, who.id);
+        return reply("query", `${who.name} owes ₹${fmtMoney(owes)}.`, `${who.name} బాకీ ${fmtMoney(owes)} రూపాయలు.`, lang,
+          { query: { kind: "due", customer: who.name, balance: fmtMoney(owes) } });
+      }
+    }
+    const dues = this.store.dues(vendor).filter((d) => d.balance.gt(0));
+    if (!dues.length) return reply("query", "Nobody owes you anything.", "ఎవరూ బాకీ లేరు.", lang, { query: { kind: "due" } });
+    const total = dues.reduce((a, d) => a.add(d.balance), F(0));
+    const top = dues.slice(0, 5);
+    return reply("query",
+      `${plural(dues.length, "customer")} owe ₹${fmtMoney(total)}: ${top.map((d) => `${d.customer.name} ₹${fmtMoney(d.balance)}`).join(", ")}.`,
+      `${dues.length} మంది బాకీ, మొత్తం ${fmtMoney(total)} రూపాయలు: ${top.map((d) => `${d.customer.name} ${fmtMoney(d.balance)}`).join(", ")}.`,
+      lang, { query: { kind: "due" } });
   }
 
   // ------------------------------------------------------------------ notebook
@@ -385,8 +521,7 @@ export function salesSummary(store, vendor, day) {
   const items = {};
   for (const b of bills) {
     total = total.add(b.bill.payable);
-    const mode = b.paymentMode || "cash";
-    byPayment[mode] = (byPayment[mode] || F(0)).add(b.bill.payable);
+    for (const p of b.payments) byPayment[p.mode] = (byPayment[p.mode] || F(0)).add(F(p.amount));
     for (const line of b.bill.lines) {
       const [dimension, base] = toBase(line.qty, line.unit);
       const row = (items[line.item] ||= {});
@@ -398,6 +533,8 @@ export function salesSummary(store, vendor, day) {
     row.weight && `${fmtQty(row.weight)} kg`,
     row.count && `${fmtQty(row.count)} pieces`,
     row.bunch && `${fmtQty(row.bunch)} bunches`,
+    row.volume && `${fmtQty(row.volume)} L`,
+    row.packet && `${fmtQty(row.packet)} packets`,
   ].filter(Boolean).join(" + ");
   return {
     day,
@@ -408,6 +545,8 @@ export function salesSummary(store, vendor, day) {
       .sort((a, b) => b[1].amount.cmp(a[1].amount))
       .map(([k, v]) => [k, { english: enName(k), telugu: teName(k), qty_label: qtyLabel(v), amount: fmtMoney(v.amount) }])),
     list: bills.map((b) => ({ id: b.id, time: istTime(b.confirmedAt), payable: fmtMoney(b.bill.payable),
-                              payment_mode: b.paymentMode, bill: serializeBill(b.bill) })),
+                              payment_mode: b.paymentMode, payments: b.payments,
+            customer: b.customerId ? store.getCustomer(vendor, b.customerId)?.name || null : null,
+            bill: serializeBill(b.bill) })),
   };
 }

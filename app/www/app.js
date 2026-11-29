@@ -1,10 +1,10 @@
 // MandiMate screens. Billing runs on the phone (local-api.js); voice comes from
 // Sarvam or the phone itself (voice.js). Visual language: few words, big numbers,
 // a picture for every vegetable, motion that confirms what happened.
-import { exportNotebook, localApi, previewLine } from "./local-api.js";
+import { exportNotebook, localApi, previewLine, resetUnderstanding } from "./local-api.js";
 import {
   VoiceError, deviceSpeak, isNative, nativeListen, nativeRecognizer, nativeStop,
-  installVoices, sarvamKey, sarvamReady, sarvamSpeak, sarvamTranscribe, setSarvamKey, stopSpeaking,
+  MAX_SECONDS, installVoices, sarvamKey, startCapture, sarvamReady, sarvamSpeak, sarvamTranscribe, setSarvamKey, stopSpeaking,
 } from "./voice.js";
 import { ITEMS as ALL_ITEMS, ITEMS_BY_KEY as ITEMS } from "./core/parser.js";
 
@@ -28,7 +28,10 @@ const state = {
   voiceOn: saved("mm-voice", "1") !== "0",
   prevKeys: new Set(),
   prevAmounts: {},
-  totals: { bill: 0, book: 0 },
+  totals: { bill: 0, book: 0, dues: 0 },
+  settings: {},
+  holding: false,
+  lastVoice: false, // the last command came from the mic: questions re-open it
 };
 const T = (te, en) => (state.lang === "te" ? te : en);
 const vibrate = (ms) => { try { navigator.vibrate?.(ms); } catch { /* unsupported */ } };
@@ -106,6 +109,7 @@ function countTo(el, key, target) {
 function applyLang() {
   document.documentElement.lang = state.lang;
   $$("[data-te]").forEach((el) => { el.textContent = el.dataset[state.lang]; });
+  $$("[data-ph-te]").forEach((el) => { el.placeholder = el.dataset[state.lang === "te" ? "phTe" : "phEn"]; });
   $$(".seg [data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === state.lang)));
   refreshNet();
 }
@@ -116,6 +120,7 @@ $$(".seg [data-lang]").forEach((b) => b.addEventListener("click", () => {
   refreshBill();
   if (state.view === "book") loadNotebook();
   if (state.view === "prices") loadPrices();
+  if (state.view === "khata") loadKhata();
 }));
 
 // ---------------------------------------------------------------- toast
@@ -216,9 +221,10 @@ async function refreshBill() {
 }
 
 // ---------------------------------------------------------------- talking to the engine
-async function send(text) {
+async function send(text, voice = true) {
   text = String(text || "").trim();
   if (!text) return;
+  state.lastVoice = voice;
   showHeard(text);
   try {
     handleResult(await api("/api/command", { method: "POST", body: JSON.stringify({ text }) }));
@@ -235,19 +241,29 @@ function showHeard(text, live = false) {
 
 function handleResult(r) {
   const text = state.lang === "te" ? r.reply.te : r.reply.en;
-  const speakText = r.speak ? r.speak[state.lang] : text;
+  // reply in the language the shopkeeper spoke (Settings can pin it to the app's)
+  const voiceLang = state.settings.reply === "app" ? state.lang : (r.lang === "en" ? "en" : "te");
+  const speakText = r.speak ? r.speak[voiceLang] : text;
   if (r.intent === "confirm" && r.ok) {
-    celebrate(r.bill?.payable, r.saved_bill_id);
+    celebrate(r.bill?.payable, r.saved_bill_id, r.payments, r.customer);
     renderBill(null);
+    if (state.view === "khata") loadKhata();
   } else {
     renderBill(r.bill);
     // the screen already shows the bill: only surface questions, notes and problems
-    const ask = (r.awaiting_rate || []).length || !r.ok || ["query", "cancel", "read_bill"].includes(r.intent);
-    if (ask) toast(text, r.ok);
+    const ask = (r.awaiting_rate || []).length || !r.ok
+      || ["query", "cancel", "read_bill", "ask", "unclear", "customer_payment"].includes(r.intent);
+    if (ask) toast(text, r.ok, r.intent === "ask" ? 6000 : 3200);
     else if (r.notes?.length) toast(r.notes[0], true);
   }
-  speak(speakText, state.lang);
-  if (r.intent === "query" && r.ok) {
+  const spoken = speak(speakText, voiceLang);
+  // a question ("whose name?") re-opens the mic once the question has been read out
+  if (r.intent === "ask" && state.lastVoice) {
+    Promise.resolve(spoken).then(() => { if (state.phase === "idle") startListening(); });
+  }
+  if (r.intent === "customer_payment" && r.ok) go("khata");
+  if (r.intent === "query" && r.ok && r.query?.kind === "due") go("khata");
+  else if (r.intent === "query" && r.ok) {
     state.day = r.query && r.query.day < todayIso() ? "yesterday" : "today";
     go("book");
   }
@@ -269,11 +285,13 @@ $("#clear").addEventListener("click", async () => {
   toast(state.lang === "te" ? r.reply.te : r.reply.en);
 });
 
-const PAY = { cash: ["నగదు", "Cash"], upi: ["UPI", "UPI"], credit: ["అప్పు", "Credit"] };
-function celebrate(amount, id) {
+const PAY = { cash: ["నగదు", "Cash"], upi: ["UPI", "UPI"], credit: ["అప్పు", "Credit"], split: ["స్ప్లిట్", "Split"] };
+function celebrate(amount, id, payments = null, customer = null) {
   const lastPay = $("#success");
   $("#success-amt").textContent = `₹${fmt(amount || 0)}`;
-  $("#success-how").textContent = T(`బిల్లు ${id} సేవ్ అయ్యింది`, `Bill ${id} saved`);
+  const how = (payments || []).map((p) => `${MODE_LABEL(p.mode)} ₹${fmt(p.amount)}`).join(" · ");
+  $("#success-how").textContent = [T(`బిల్లు ${id} సేవ్ అయ్యింది`, `Bill ${id} saved`), customer,
+    payments?.length > 1 ? how : payments?.[0] ? MODE_LABEL(payments[0].mode) : ""].filter(Boolean).join("  ·  ");
   lastPay.hidden = false;
   // re-trigger the drawing animation
   $$("#success circle, #success path").forEach((p) => { p.style.animation = "none"; void p.getBoundingClientRect(); p.style.animation = ""; });
@@ -350,7 +368,7 @@ function openEditor(i, line) {
 // typing
 $("#open-keys").addEventListener("click", () => {
   const input = h("input", { type: "text", placeholder: T("టమాట 2 కిలో, కిలో 40", "tomato 2 kg at 40"), enterKeyHint: "send", "aria-label": "Order" });
-  const submit = () => { const t = input.value; close(); send(t); };
+  const submit = () => { const t = input.value; close(); send(t, false); };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
   const examples = [
     "టమాట రెండు కిలోలు కిలో 40, ఉల్లిపాయ ఒక కిలో 35, బంగాళదుంప అర కిలో 30",
@@ -361,51 +379,326 @@ $("#open-keys").addEventListener("click", () => {
     h("div", { class: "type-row" }, input,
       h("button", { type: "button", class: "btn primary", "aria-label": "Send", onclick: submit }, icon("i-send"))),
     h("div", { class: "try" }, examples.map((ex) =>
-      h("button", { type: "button", onclick: () => { close(); send(ex); } }, ex))));
+      h("button", { type: "button", onclick: () => { close(); send(ex, false); } }, ex))));
 });
 
-// settings
-$("#open-settings").addEventListener("click", () => {
+// ---------------------------------------------------------------- saving with a name / split
+const APP_VERSION = "0.6.0";
+const MODE_LABEL = (m) => T(...(PAY[m] || [m, m]));
+
+async function confirmWith(body) {
+  try {
+    handleResult(await api("/api/bill/confirm", { method: "POST", body: JSON.stringify({ ...body, lang: state.lang }) }));
+    return true;
+  } catch (e) { toast(e.message, false); return false; }
+}
+
+/** Credit / customer name / part payment: one sheet. */
+async function openSaveSheet() {
+  const bill = (await api("/api/bill")).bill;
+  if (!bill) return;
+  const people = await api("/api/customers");
+  const name = h("input", { type: "text", autocomplete: "off", spellcheck: false, "aria-label": "Customer",
+    placeholder: T("కస్టమర్ పేరు", "Customer name") });
+  const paid = h("input", { type: "text", inputMode: "decimal", placeholder: "0", "aria-label": "Paid now" });
+  let mode = "cash";
+  const modeSeg = h("div", { class: "seg", role: "group", "aria-label": "Paid by" }, ["cash", "upi"].map((m) =>
+    h("button", { type: "button", "aria-pressed": String(m === mode), onclick: (e) => {
+      mode = m; $$("button", modeSeg).forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
+    } }, MODE_LABEL(m))));
+  const chips = h("div", { class: "chips" });
+  const showChips = () => {
+    const q = name.value.trim().toLowerCase();
+    chips.replaceChildren(...people.filter((p) => !q || p.name.toLowerCase().includes(q)).slice(0, 8).map((p) =>
+      h("button", { type: "button", onclick: () => { name.value = p.name; showChips(); } },
+        p.name, Number(p.balance) > 0 ? h("span", { class: "due" }, `  ₹${fmt(p.balance)}`) : null)));
+  };
+  name.addEventListener("input", showChips);
+  showChips();
+  const restLine = h("div", { class: "split-row" });
+  const update = () => {
+    const now = Number(paid.value) || 0;
+    const left = Math.max(0, Number(bill.payable) - now);
+    restLine.replaceChildren(h("span", {}, T("అప్పు", "On credit")), h("b", {}, `₹${fmt(left)}`));
+  };
+  paid.addEventListener("input", update);
+  update();
+  const save = async () => {
+    const customer = name.value.trim();
+    const now = paid.value.trim();
+    if (!customer) { toast(T("అప్పుకు పేరు కావాలి", "Credit needs a name"), false); name.focus(); return; }
+    const ok = await confirmWith({ customer, payments: now ? [{ mode, amount: now }] : [], rest: "credit" });
+    if (ok) close();
+  };
+  const close = openSheet(T("అప్పు / పేరు మీద", "Credit / on a name"),
+    h("p", { class: "sub" }, `${T("బిల్లు", "Bill")} ₹${fmt(bill.payable)}`),
+    h("div", { class: "type-row" }, name), chips,
+    h("div", { class: "set-h" }, T("ఇప్పుడు ఇచ్చింది (ఉంటే)", "Paid now (if any)")),
+    h("div", { class: "field" }, h("span", {}, "₹"), paid, modeSeg),
+    restLine,
+    h("button", { type: "button", class: "btn primary", onclick: save }, T("పేరు మీద సేవ్", "Save on this name")),
+    h("p", { class: "hint" }, T("వాయిస్‌తో కూడా: \"రమేష్ పేరు మీద, UPI 200, మిగతాది అప్పు\"",
+      "By voice too: \"On Ramesh, UPI 200, rest on credit\"")));
+}
+$("#pay-more").addEventListener("click", openSaveSheet);
+
+// ---------------------------------------------------------------- credit (khata)
+async function loadKhata() {
+  const people = await api("/api/customers");
+  const q = ($("#cust-search").value || "").trim().toLowerCase();
+  const owing = people.filter((p) => Number(p.balance) > 0);
+  countTo($("#dues-total"), "dues", owing.reduce((a, p) => a + Number(p.balance), 0).toFixed(2));
+  $("#dues-sub").textContent = owing.length ? T(`${owing.length} మంది బాకీ`, `${owing.length} customer${owing.length === 1 ? "" : "s"} owe`) : "";
+  const shown = people.filter((p) => !q || p.name.toLowerCase().includes(q));
+  const body = [];
+  if (shown.length) {
+    body.push(h("div", { class: "card" }, shown.map((p) => h("button", { type: "button", class: "row", onclick: () => openCustomer(p.id) },
+      h("div", { class: "avatar", "aria-hidden": "true" }, [...p.name][0].toUpperCase()),
+      h("div", { class: "row-main" }, h("div", { class: "row-title" }, p.name), p.phone ? h("div", { class: "row-sub" }, p.phone) : null),
+      h("div", { class: `row-amt ${Number(p.balance) > 0 ? "due" : "settled"}` }, Number(p.balance) > 0 ? `₹${fmt(p.balance)}` : "✓")))));
+  } else {
+    body.push(h("div", { class: "empty" }, h("p", {}, q ? T("ఎవరూ దొరకలేదు", "No one found")
+      : T("అప్పు బిల్లులు ఇక్కడ కనిపిస్తాయి. చెప్పండి: \"రమేష్ పేరు మీద అప్పు\"", "Credit bills show here. Say: \"credit on Ramesh\""))));
+  }
+  $("#khata-body").replaceChildren(...body);
+}
+$("#cust-search").addEventListener("input", () => loadKhata());
+
+async function openCustomer(id) {
+  const c = await api(`/api/customers/${id}`);
+  const amount = h("input", { type: "text", inputMode: "decimal", placeholder: "0", "aria-label": "Amount received" });
+  let mode = "cash";
+  const modeSeg = h("div", { class: "seg", role: "group" }, ["cash", "upi"].map((m) =>
+    h("button", { type: "button", "aria-pressed": String(m === mode), onclick: (e) => {
+      mode = m; $$("button", modeSeg).forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
+    } }, MODE_LABEL(m))));
+  const phone = h("input", { type: "tel", value: c.phone, placeholder: T("ఫోన్ నంబర్", "Phone number"), "aria-label": "Phone" });
+  phone.addEventListener("change", () => api(`/api/customers/${id}`, { method: "PUT", body: JSON.stringify({ phone: phone.value }) }));
+  const receive = async () => {
+    if (!(Number(amount.value) > 0)) { amount.focus(); return; }
+    try {
+      const r = await api(`/api/customers/${id}/payments`, { method: "POST", body: JSON.stringify({ amount: amount.value, mode }) });
+      close(); vibrate([10, 30, 10]); loadKhata();
+      toast(T(`జమ అయ్యింది. ఇంకా బాకీ ₹${fmt(r.balance)}`, `Received. Still owes ₹${fmt(r.balance)}`), true);
+    } catch (e) { toast(e.message, false); }
+  };
+  const remind = () => shareText(T(
+    `నమస్తే ${c.name} గారు, ${state.settings.shopName || "మా షాప్"}లో మీ బాకీ ₹${fmt(c.balance)}. దయచేసి కట్టండి.`,
+    `Hello ${c.name}, your pending amount at ${state.settings.shopName || "our shop"} is ₹${fmt(c.balance)}. Kindly pay.`), c.phone);
+  const history = c.entries.map((e) => h("div", { class: "row" },
+    h("div", { class: "row-main" }, h("div", { class: "row-title" }, e.kind === "credit"
+      ? `${T("అప్పు", "Credit")}${e.billId ? `  ·  ${T("బిల్లు", "bill")} #${e.billId}` : ""}` : `${T("జమ", "Paid")}  ·  ${MODE_LABEL(e.mode || "cash")}`),
+      h("div", { class: "row-sub" }, `${e.day}  ${e.time}`)),
+    h("div", { class: `row-amt ${e.kind === "credit" ? "due" : "settled"}` }, `${e.kind === "credit" ? "+" : "−"}₹${fmt(e.amount)}`)));
+  const close = openSheet(c.name,
+    h("div", { class: "preview" }, h("span", {}, T("బాకీ", "Owes")), h("strong", { class: Number(c.balance) > 0 ? "due" : "settled" }, `₹${fmt(c.balance)}`)),
+    h("div", { class: "set-h" }, T("డబ్బు వచ్చింది", "Money received")),
+    h("div", { class: "field" }, h("span", {}, "₹"), amount, modeSeg),
+    h("button", { type: "button", class: "btn primary", onclick: receive }, T("జమ చేయి", "Record payment")),
+    Number(c.balance) > 0 ? h("button", { type: "button", class: "btn quiet", onclick: remind }, icon("i-share"), T("గుర్తు చేయి", "Send reminder")) : null,
+    h("div", { class: "set-h" }, T("ఫోన్", "Phone")),
+    h("div", { class: "type-row" }, phone),
+    history.length ? h("div", { class: "set-h" }, T("చరిత్ర", "History")) : null,
+    history.length ? h("div", { class: "card" }, history) : null);
+}
+
+// ---------------------------------------------------------------- bills: detail + share
+function billText(b) {
+  const head = [state.settings.shopName, `${T("బిల్లు", "Bill")} #${b.id} · ${b.day} ${b.time || ""}`.trim()].filter(Boolean);
+  const lines = b.bill.lines.map((l) => `${state.lang === "te" ? l.telugu : l.english}  ${l.qty_label} × ${l.rate_label} = ₹${l.amount}`);
+  const pays = (b.payments || []).map((p) => `${MODE_LABEL(p.mode)} ₹${fmt(p.amount)}`).join(", ");
+  return [...head, "", ...lines, "", `${T("మొత్తం", "Total")}: ₹${b.bill.payable}`, pays,
+    b.customer ? `${T("కస్టమర్", "Customer")}: ${b.customer}` : ""].filter((x) => x !== undefined).join("\n").trim();
+}
+
+async function shareText(text, phone = "") {
+  try {
+    if (navigator.share) { await navigator.share({ text }); return; }
+  } catch (e) { if (e?.name === "AbortError") return; }
+  const digits = String(phone || "").replace(/\D/g, "");
+  const wa = `https://wa.me/${digits.length === 10 ? `91${digits}` : digits}?text=${encodeURIComponent(text)}`;
+  try { await navigator.clipboard.writeText(text); toast(T("కాపీ అయ్యింది", "Copied"), true); } catch { /* clipboard blocked */ }
+  window.open(wa, "_blank");
+}
+
+async function openBill(id) {
+  const b = await api(`/api/bills/${id}`);
+  openSheet(`${T("బిల్లు", "Bill")} #${b.id}`,
+    h("p", { class: "sub" }, `${b.day}  ${b.time}${b.customer ? `  ·  ${b.customer}` : ""}`),
+    h("div", { class: "card" }, b.bill.lines.map((l) => h("div", { class: "row" }, tile(l.item),
+      h("div", { class: "row-main" }, h("div", { class: "row-title" }, nameOf(l)), h("div", { class: "row-sub" }, `${l.qty_label} · ${l.rate_label}`)),
+      h("div", { class: "row-amt" }, `₹${fmt(l.amount)}`)))),
+    ...b.payments.map((p) => h("div", { class: "split-row" }, h("span", {}, MODE_LABEL(p.mode)), h("b", {}, `₹${fmt(p.amount)}`))),
+    h("div", { class: "preview" }, h("span", {}, T("మొత్తం", "Total")), h("strong", {}, `₹${fmt(b.bill.payable)}`)),
+    h("button", { type: "button", class: "btn primary", onclick: () => shareText(billText(b)) }, icon("i-share"), T("బిల్లు పంపు", "Share bill")));
+}
+
+// ---------------------------------------------------------------- settings
+const seg = (options, current, onPick, label) => {
+  const el = h("div", { class: "seg", role: "group", "aria-label": label }, options.map(([v, te, en]) =>
+    h("button", { type: "button", "aria-pressed": String(v === current), onclick: (e) => {
+      $$("button", el).forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
+      onPick(v);
+    } }, T(te, en))));
+  return el;
+};
+const toggle = (on, onFlip, label) => {
+  const el = h("button", { type: "button", class: "switch", role: "switch", "aria-checked": String(on), "aria-label": label,
+    onclick: () => { on = !on; el.setAttribute("aria-checked", String(on)); onFlip(on); } });
+  return el;
+};
+async function saveSettings(fields) {
+  state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(fields) });
+  applyShop();
+}
+function applyShop() {
+  $("#shop-name").textContent = state.settings.shopName || "";
+}
+
+function openSettings() {
   const key = sarvamKey();
-  const keyInput = h("input", { type: "password", placeholder: key ? `•••• ${key.slice(-4)}` : "Sarvam API key", spellcheck: false, "aria-label": "Sarvam API key" });
+  const st = state.settings;
+  const keyInput = h("input", { type: "password", placeholder: key ? `•••• ${key.slice(-4)}` : T("Sarvam API కీ", "Sarvam API key"),
+    spellcheck: false, autocomplete: "off", "aria-label": "Sarvam API key" });
   const status = h("p", { class: "status-line", "aria-live": "polite" });
-  const voiceSwitch = h("button", { type: "button", class: "switch", role: "switch", "aria-checked": String(state.voiceOn), "aria-label": "Speak replies",
-    onclick: () => {
-      state.voiceOn = !state.voiceOn;
-      keep("mm-voice", state.voiceOn ? "1" : "0");
-      voiceSwitch.setAttribute("aria-checked", String(state.voiceOn));
-      if (!state.voiceOn) stopSpeaking();
-    } });
-  const backup = h("textarea", { class: "backup", rows: 5, readOnly: true, hidden: true, "aria-label": "Backup" });
+  const shopName = h("input", { type: "text", value: st.shopName || "", placeholder: T("షాప్ పేరు", "Shop name"), "aria-label": "Shop name" });
+  shopName.addEventListener("change", () => saveSettings({ shopName: shopName.value.trim() }));
+  const file = h("input", { type: "file", accept: "application/json,.json", hidden: true });
+  file.addEventListener("change", async () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    try {
+      await api("/api/restore", { method: "POST", body: JSON.stringify({ backup: await f.text() }) });
+      toast(T("బ్యాకప్ తిరిగి వచ్చింది", "Backup restored"), true);
+      setTimeout(() => location.reload(), 600);
+    } catch (e) { status.textContent = e.message; }
+  });
+  const row = (te, en, control, smallTe = "", smallEn = "") =>
+    h("div", { class: "set-row" }, h("span", {}, T(te, en), smallEn ? h("small", {}, T(smallTe, smallEn)) : null), control);
+
   openSheet(T("సెట్టింగ్స్", "Settings"),
-    h("p", { class: "sub" }, T("బిల్లింగ్ ఇంటర్నెట్ లేకుండా పనిచేస్తుంది.", "Billing works without internet.")),
+    h("div", { class: "set-h" }, T("షాప్", "Shop")),
     h("div", { class: "set-group" },
-      h("div", { class: "set-row" }, h("span", {}, T("జవాబు వినిపించు", "Speak replies")), voiceSwitch)),
+      h("div", { class: "type-row", style: "padding:10px 0" }, shopName),
+      row("షాప్ రకం", "Shop type", seg([["veg", "కూరగాయలు", "Veg"], ["kirana", "కిరాణా", "Kirana"], ["both", "రెండూ", "Both"]],
+        st.shopType || "both", (v) => saveSettings({ shopType: v }), "Shop type"))),
+
+    h("div", { class: "set-h" }, T("వాయిస్", "Voice")),
     h("div", { class: "set-group" },
-      h("div", { class: "set-row" }, h("span", {}, "Sarvam"), h("span", { class: "pill" }, key ? "✓" : T("ఐచ్ఛికం", "optional"))),
+      row("Sarvam AI", "Sarvam AI", h("span", { class: "pill" }, key ? "✓" : T("లేదు", "not set")),
+        "మాట అర్థం చేసుకోవడానికి, వినడానికి, మాట్లాడటానికి", "Understands, listens and speaks"),
       h("div", { class: "type-row", style: "padding-bottom:12px" }, keyInput,
         h("button", { type: "button", class: "btn primary", "aria-label": "Save key", onclick: () => {
-          if (keyInput.value.trim()) setSarvamKey(keyInput.value);
+          if (!keyInput.value.trim()) return;
+          setSarvamKey(keyInput.value);
           state.sttFailed = false; state.sttFatal = false; state.sttErrors = 0; state.ttsFailed = false;
+          resetUnderstanding();
           keyInput.value = ""; keyInput.placeholder = `•••• ${sarvamKey().slice(-4)}`;
-          status.textContent = T("సేవ్ అయ్యింది", "Saved");
+          status.textContent = T("కీ సేవ్ అయ్యింది", "Key saved");
           refreshNet();
-        } }, "✓"))),
-    status,
+        } }, "✓")),
+      row("స్మార్ట్ అర్థం", "Smart understanding", toggle(st.smart !== false, (on) => { saveSettings({ smart: on }); resetUnderstanding(); }, "Smart understanding"),
+        "ఎలా మాట్లాడినా అర్థం చేసుకుంటుంది (ఇంటర్నెట్)", "Any way of speaking (needs internet)"),
+      row("మాట్లాడే భాష", "Speech", seg([["te", "తెలుగు+EN", "Telugu+EN"], ["en", "English", "English"], ["auto", "ఆటో", "Auto"]],
+        st.speech || "te", (v) => saveSettings({ speech: v }), "Speech language")),
+      row("జవాబు భాష", "Reply in", seg([["spoken", "మాట్లాడిన భాష", "As spoken"], ["app", "యాప్ భాష", "App language"]],
+        st.reply || "spoken", (v) => saveSettings({ reply: v }), "Reply language")),
+      row("జవాబు వినిపించు", "Speak replies", toggle(state.voiceOn, (on) => {
+        state.voiceOn = on; keep("mm-voice", on ? "1" : "0"); if (!on) stopSpeaking();
+      }, "Speak replies"))),
     h("button", { type: "button", class: "btn quiet", onclick: async () => {
       state.ttsFailed = false;
       try { await sarvamSpeak(T("నమస్తే. మండీమేట్ సిద్ధంగా ఉంది.", "MandiMate is ready."), state.lang); status.textContent = "Sarvam ✓"; }
       catch (e) { status.textContent = e.message; }
     } }, T("వాయిస్ పరీక్ష", "Test voice")),
-    isNative() ? h("button", { type: "button", class: "btn quiet", onclick: installVoices }, T("ఫోన్ వాయిస్ డౌన్‌లోడ్", "Download voice")) : null,
-    h("button", { type: "button", class: "btn quiet", onclick: async () => {
-      backup.hidden = false; backup.value = exportNotebook(); backup.select();
-      try { await navigator.clipboard.writeText(backup.value); status.textContent = T("బ్యాకప్ కాపీ అయ్యింది", "Backup copied"); }
-      catch { status.textContent = T("పైన టెక్స్ట్ కాపీ చేసుకోండి", "Copy the text above"); }
-    } }, T("బ్యాకప్ కాపీ", "Copy backup")),
-    backup,
-    key ? h("button", { type: "button", class: "btn danger", onclick: () => { setSarvamKey(""); status.textContent = T("కీ తీసేశాను", "Key removed"); refreshNet(); } }, T("కీ తీసేయి", "Remove key")) : null);
-});
+    isNative() ? h("button", { type: "button", class: "btn quiet", onclick: installVoices }, T("ఫోన్ వాయిస్ డౌన్‌లోడ్", "Download phone voice")) : null,
+    status,
+
+    h("div", { class: "set-h" }, T("డేటా", "Data")),
+    h("button", { type: "button", class: "btn quiet", onclick: downloadBackup }, T("బ్యాకప్ ఫైల్ సేవ్", "Save backup file")),
+    h("button", { type: "button", class: "btn quiet", onclick: () => file.click() }, T("బ్యాకప్ నుంచి తిరిగి తెచ్చు", "Restore from backup")), file,
+    h("button", { type: "button", class: "btn danger", onclick: eraseEverything }, T("మొత్తం డేటా తీసేయి", "Erase all data")),
+
+    h("div", { class: "set-h" }, T("గురించి", "About")),
+    h("button", { type: "button", class: "btn quiet", onclick: openPrivacy }, icon("i-shield"), T("ప్రైవసీ", "Privacy")),
+    key ? h("button", { type: "button", class: "btn danger", onclick: () => { setSarvamKey(""); resetUnderstanding(); status.textContent = T("కీ తీసేశాను", "Key removed"); refreshNet(); } }, T("Sarvam కీ తీసేయి", "Remove Sarvam key")) : null,
+    h("p", { class: "hint", style: "text-align:center" }, `MandiMate ${APP_VERSION}`));
+}
+$("#open-settings").addEventListener("click", openSettings);
+
+function downloadBackup() {
+  const text = exportNotebook();
+  const name = `mandimate-backup-${todayIso()}.json`;
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    const a = h("a", { href: url, download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch { /* falls through to share */ }
+  // Android WebViews may ignore downloads: offer the share sheet / clipboard too
+  shareText(text).catch(() => {});
+}
+
+function eraseEverything() {
+  const typed = h("input", { type: "text", autocomplete: "off", "aria-label": "Confirm", placeholder: "DELETE" });
+  const close = openSheet(T("మొత్తం డేటా తీసేయాలా?", "Erase all data?"),
+    h("p", { class: "sub" }, T("బిల్లులు, అప్పులు, ధరలు, సరుకులు అన్నీ ఈ ఫోన్ నుంచి పోతాయి. ముందు బ్యాకప్ సేవ్ చేయండి. నిర్ధారించడానికి DELETE అని టైప్ చేయండి.",
+      "Bills, credit, prices and items are removed from this phone. Save a backup first. Type DELETE to confirm.")),
+    h("div", { class: "type-row" }, typed),
+    h("button", { type: "button", class: "btn danger", onclick: async () => {
+      if (typed.value.trim().toUpperCase() !== "DELETE") { typed.focus(); return; }
+      await api("/api/erase", { method: "POST" });
+      close(); location.reload();
+    } }, T("తీసేయి", "Erase")));
+}
+
+function openPrivacy() {
+  const te = [
+    ["ఫోన్‌లోనే ఉంటుంది", ["బిల్లులు, కస్టమర్ పేర్లు, ఫోన్ నంబర్లు, అప్పులు, ధరలు, సరుకులు: అన్నీ ఈ ఫోన్‌లో మాత్రమే సేవ్ అవుతాయి. మాకు సర్వర్ లేదు, అకౌంట్ లేదు, ట్రాకింగ్ లేదు, యాడ్స్ లేవు."]],
+    ["Sarvam AI కి ఏం వెళ్తుంది", ["మీరు Sarvam కీ పెడితేనే: మైక్ నొక్కినప్పుడు రికార్డ్ అయిన మీ మాట (ఆడియో), దాని టెక్స్ట్, యాప్ చెప్పే జవాబు టెక్స్ట్ Sarvam AI కి వెళ్తాయి.",
+      "అర్థం చేసుకోవడానికి ప్రస్తుత బిల్లు, సరుకుల లిస్ట్, కస్టమర్ పేర్లు కూడా పంపుతాము. ఫోన్ నంబర్లు, పాత బిల్లులు పంపము.",
+      "Sarvam ఆ డేటాను ఎంత కాలం ఉంచుతుందో వారి అకౌంట్ సెట్టింగ్స్ (Data policy) మరియు వారి ప్రైవసీ పాలసీ నిర్ణయిస్తాయి. sarvam.ai లో చూడండి."]],
+    ["Sarvam కీ లేకపోతే", ["ఫోన్‌లోని Google/Android స్పీచ్ వాడతాము. అది మీ ఆడియోను Google కి పంపవచ్చు; అది ఫోన్ సెట్టింగ్స్, Google పాలసీ ప్రకారం."]],
+    ["మీ నియంత్రణ", ["సెట్టింగ్స్‌లో: బ్యాకప్ ఫైల్ సేవ్, తిరిగి తెచ్చు, మొత్తం డేటా తీసేయి, Sarvam కీ తీసేయి.",
+      "యాప్ అన్‌ఇన్‌స్టాల్ చేస్తే ఫోన్‌లోని డేటా పోతుంది."]],
+    ["కస్టమర్ల గురించి", ["కస్టమర్ పేరు, నంబర్ సేవ్ చేసే ముందు వారికి చెప్పండి. బాకీ గుర్తు మెసేజ్ మీరు నొక్కినప్పుడు మాత్రమే, మీ WhatsApp/SMS ద్వారా వెళ్తుంది."]],
+  ];
+  const en = [
+    ["Stays on this phone", ["Bills, customer names, phone numbers, credit, prices and items are saved only on this phone. There is no MandiMate server, no account, no tracking and no ads."]],
+    ["What goes to Sarvam AI", ["Only if you add a Sarvam key: the audio recorded while the mic is on, its text, and the text of the app's spoken replies go to Sarvam AI.",
+      "To understand you, the current bill, the item list and customer names are sent too. Phone numbers and past bills are not.",
+      "How long Sarvam keeps this is set by the Sarvam account's data policy and Sarvam's privacy policy; see sarvam.ai."]],
+    ["Without a Sarvam key", ["The phone's own Google/Android speech is used. It may send your audio to Google, under your phone settings and Google's policy."]],
+    ["Your control", ["In Settings: save a backup file, restore it, erase all data, remove the Sarvam key.",
+      "Uninstalling the app deletes the data on this phone."]],
+    ["About your customers", ["Tell customers before saving their name or number. Reminders are sent only when you tap, through your own WhatsApp/SMS."]],
+  ];
+  openSheet(T("ప్రైవసీ", "Privacy"), h("div", { class: "legal" }, (state.lang === "te" ? te : en).map(([title, paras]) =>
+    h("div", {}, h("h4", {}, title), ...paras.map((p) => h("p", {}, p))))));
+}
+
+// ---------------------------------------------------------------- first run
+function onboarding() {
+  const shop = h("input", { type: "text", placeholder: T("షాప్ పేరు", "Shop name"), "aria-label": "Shop name" });
+  const key = h("input", { type: "password", placeholder: T("Sarvam API కీ (ఐచ్ఛికం)", "Sarvam API key (optional)"), autocomplete: "off", "aria-label": "Sarvam key" });
+  let type = "both";
+  const close = openSheet(T("మండీమేట్‌కు స్వాగతం", "Welcome to MandiMate"),
+    h("div", { class: "welcome-mark", "aria-hidden": "true" }, "₹"),
+    h("p", { class: "sub" }, T("మాట్లాడితే బిల్లు. తెలుగు, ఇంగ్లీష్, కలిపి: ఎలాగైనా.", "Speak, and the bill is made. Telugu, English or both mixed.")),
+    h("div", { class: "type-row" }, shop),
+    h("div", { class: "set-h" }, T("షాప్ రకం", "Shop type")),
+    seg([["veg", "కూరగాయలు", "Vegetables"], ["kirana", "కిరాణా", "Kirana"], ["both", "రెండూ", "Both"]], type, (v) => { type = v; }, "Shop type"),
+    h("div", { class: "set-h" }, "Sarvam AI"),
+    h("div", { class: "type-row" }, key),
+    h("p", { class: "hint" }, T("కీ ఉంటే ఎలా మాట్లాడినా అర్థం చేసుకుంటుంది. dashboard.sarvam.ai లో తీసుకోండి. తర్వాత సెట్టింగ్స్‌లో కూడా పెట్టొచ్చు.",
+      "With a key it understands any way of speaking. Get one at dashboard.sarvam.ai, or add it later in Settings.")),
+    h("button", { type: "button", class: "btn primary", onclick: async () => {
+      if (key.value.trim()) setSarvamKey(key.value);
+      await saveSettings({ shopName: shop.value.trim(), shopType: type, onboarded: true });
+      close(); refreshNet();
+    } }, T("మొదలుపెట్టు", "Start")),
+    h("button", { type: "button", class: "btn quiet", onclick: openPrivacy }, icon("i-shield"), T("ప్రైవసీ", "Privacy")));
+}
 
 // ---------------------------------------------------------------- views
 function go(view) {
@@ -416,6 +709,7 @@ function go(view) {
   $("#pay").hidden = view !== "bill" || $("#lines").children.length === 0;
   if (view === "book") loadNotebook();
   if (view === "prices") loadPrices();
+  if (view === "khata") loadKhata();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 $$(".tab[data-view]").forEach((t) => t.addEventListener("click", () => go(t.dataset.view)));
@@ -440,7 +734,7 @@ async function loadNotebook() {
   const max = Math.max(1, ...items.map(([, v]) => Number(v.amount)));
   const body = [];
   if (items.length) {
-    body.push(h("div", { class: "section-h" }, T("కూరగాయలు", "Vegetables")));
+    body.push(h("div", { class: "section-h" }, T("సరుకులు", "Items")));
     body.push(h("div", { class: "card" }, items.map(([k, v]) => {
       const bar = h("i", {});
       bar.style.width = `${(Number(v.amount) / max) * 100}%`;
@@ -453,9 +747,9 @@ async function loadNotebook() {
   if (s.list.length) {
     body.push(h("div", { class: "section-h" }, T("బిల్లులు", "Bills")));
     body.push(h("div", { class: "card" }, [...s.list].reverse().map((b) =>
-      h("div", { class: "row" },
+      h("button", { type: "button", class: "row", onclick: () => openBill(b.id) },
         h("div", { class: "row-main" },
-          h("div", { class: "row-title" }, `#${b.id}  ·  ${b.time}`),
+          h("div", { class: "row-title" }, `#${b.id}  ·  ${b.time}${b.customer ? `  ·  ${b.customer}` : ""}`),
           h("div", { class: "row-sub" }, b.bill.lines.map((l) => (state.lang === "te" ? l.telugu : l.english)).join(", "))),
         h("span", { class: `pill ${b.payment_mode}` }, T(...PAY[b.payment_mode])),
         h("div", { class: "row-amt" }, `₹${fmt(b.payable)}`)))));
@@ -467,10 +761,15 @@ async function loadNotebook() {
 // ---------------------------------------------------------------- prices + vegetables
 async function loadPrices() {
   const prices = await api("/api/prices");
-  const order = [...ALL_ITEMS].sort((a, b) => Number(Boolean(prices[b.key])) - Number(Boolean(prices[a.key]))
-    || Number(Boolean(b.custom)) - Number(Boolean(a.custom)));
+  const type = state.settings.shopType || "both";
+  const q = ($("#item-search").value || "").trim().toLowerCase();
+  const fits = (it) => it.custom || type === "both" || (type === "veg" ? it.category !== "grocery" : it.category === "grocery");
+  const matches = (it) => !q || [it.english, it.telugu, ...(it.extra || [])].some((n) => String(n).toLowerCase().includes(q));
+  const order = ALL_ITEMS.filter((it) => (q ? matches(it) : fits(it)))
+    .sort((a, b) => Number(Boolean(prices[b.key])) - Number(Boolean(prices[a.key]))
+      || Number(Boolean(b.custom)) - Number(Boolean(a.custom)));
   $("#price-grid").replaceChildren(
-    h("button", { type: "button", class: "price add", "aria-label": T("కొత్త కూరగాయ", "Add vegetable"), onclick: () => openVeg(null) },
+    h("button", { type: "button", class: "price add", "aria-label": T("కొత్త సరుకు", "Add item"), onclick: () => openVeg(null) },
       h("span", { class: "plus", "aria-hidden": "true" }, "+"), h("span", { class: "nm" }, T("కొత్తది", "Add"))),
     ...order.map((it) => {
       const p = prices[it.key];
@@ -481,7 +780,7 @@ async function loadPrices() {
     }));
 }
 
-const UNITS = [["kg", "కిలో", "kg"], ["piece", "ఒక్కటి", "piece"], ["bunch", "కట్ట", "bunch"], ["dozen", "డజను", "dozen"]];
+const UNITS = [["kg", "కిలో", "kg"], ["l", "లీటర్", "litre"], ["piece", "ఒక్కటి", "piece"], ["packet", "ప్యాకెట్", "packet"], ["bunch", "కట్ట", "bunch"], ["dozen", "డజను", "dozen"]];
 
 /** One sheet per vegetable: its price and the extra names the vendor uses for it;
  *  for the vendor's own vegetables, also the names and unit. item=null adds one. */
@@ -519,19 +818,19 @@ function openVeg(item, current = null) {
     await api(`/api/items/${item.key}`, { method: "DELETE" });
     close(); vibrate(10); loadPrices();
   };
-  const title = item ? (state.lang === "te" ? item.telugu : item.english) : T("కొత్త కూరగాయ", "New vegetable");
+  const title = item ? (state.lang === "te" ? item.telugu : item.english) : T("కొత్త సరుకు", "New item");
   const close = openSheet(title,
     item ? h("div", { class: "editor-head" }, tile(item.key), h("div", { class: "line-meta" }, state.lang === "te" ? item.english : item.telugu)) : null,
     mine ? teRow : null, mine ? enRow : null,
     namesRow,
-    h("p", { class: "hint" }, T("మీరు పిలిచే పేర్లు, కామాతో. వీటిలో ఏది చెప్పినా ఈ కూరగాయే.",
-      "Names you call it, separated by commas. Saying any of them means this vegetable.")),
+    h("p", { class: "hint" }, T("మీరు పిలిచే పేర్లు, కామాతో. వీటిలో ఏది చెప్పినా ఇదే సరుకు.",
+      "Names you call it, separated by commas. Saying any of them means this item.")),
     mine ? unitSeg : null,
     h("div", { class: "field" }, h("span", {}, "₹"), rate, perLabel),
     h("button", { type: "button", class: "btn primary", onclick: save }, T("సేవ్", "Save")),
     item && (item.custom || item.extra?.length)
       ? h("button", { type: "button", class: "btn danger", onclick: forget },
-          item.custom ? T("ఈ కూరగాయ తీసేయి", "Delete vegetable") : T("నా పేర్లు తీసేయి", "Remove my names"))
+          item.custom ? T("ఈ సరుకు తీసేయి", "Delete item") : T("నా పేర్లు తీసేయి", "Remove my names"))
       : null);
 }
 
@@ -576,8 +875,10 @@ async function hush() {
 // One mic at a time: idle -> listening -> thinking -> idle. Every start gets a
 // generation number; anything that finishes for an older generation is ignored.
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-let recognizer = null, recorder = null, stopTimer = null;
-const useSarvamStt = () => sarvamReady() && !state.sttFailed && "MediaRecorder" in window;
+let recognizer = null;
+const useSarvamStt = () => sarvamReady() && !state.sttFailed && Boolean(navigator.mediaDevices?.getUserMedia);
+// codemix Telugu+English by default; "auto" lets Sarvam detect any Indian language
+const speechLanguage = () => ({ te: "te-IN", en: "en-IN", auto: "unknown" })[state.settings.speech || "te"] || "te-IN";
 
 function setPhase(phase) {
   state.phase = phase;
@@ -658,89 +959,83 @@ function startBrowser(gen) {
   recognizer.start();
 }
 
+// Sarvam path: record WAV ourselves, detect when the speaker stops, transcribe.
+// The shopkeeper stands close to the phone, so their voice is much louder than the
+// shop: the first 300 ms measure the background, and only sound well above it
+// counts as speech. Tap mode stops ~1.5 s after they finish (or after 7 s of
+// nothing); hold mode records until the finger lifts.
+let capture = null;
 async function startRecording(gen, hold) {
-  let stream;
+  let floor = 0, frames = 0, threshold = 0.12, spoke = false, quietSince = 0;
+  const onFrame = (peak, seconds) => {
+    if (gen !== state.gen || state.phase !== "listening") return;
+    $("#mic").style.setProperty("--level", Math.min(1, peak * 2.2).toFixed(2));
+    if (seconds < 0.3) {
+      floor += peak; frames += 1;
+      threshold = Math.min(0.45, Math.max(0.09, (floor / frames) * 2.2 + 0.04));
+      return;
+    }
+    if (peak > threshold) { spoke = true; quietSince = seconds; }
+    if (state.holding) return;
+    if (spoke && seconds - quietSince > 1.5) stopListening();
+    else if (!spoke && seconds > 7) stopListening();
+    else if (seconds >= MAX_SECONDS) stopListening();
+  };
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-  } catch {
-    if (gen === state.gen) { setPhase("idle"); showHeard(""); toast(T("మైక్ అనుమతి లేదు", "Microphone blocked"), false); }
+    capture = await startCapture(onFrame);
+  } catch (e) {
+    if (gen !== state.gen) return;
+    setPhase("idle"); showHeard("");
+    toast(e.code === "perm"
+      ? T("మైక్ అనుమతి లేదు. ఫోన్ సెట్టింగ్స్ → యాప్స్ → MandiMate → అనుమతులు.", "Microphone blocked. Phone Settings → Apps → MandiMate → Permissions.")
+      : T("మైక్ తెరవలేకపోయాను. మళ్ళీ ట్యాప్ చేయండి.", "Couldn't open the mic. Tap again."), false);
     return;
   }
-  if (gen !== state.gen) { stream.getTracks().forEach((t) => t.stop()); return; }
-  const chunks = [];
-  const rec = new MediaRecorder(stream);
-  recorder = rec;
-  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  rec.onstop = async () => {
-    stream.getTracks().forEach((t) => t.stop());
-    clearTimeout(stopTimer);
-    if (recorder === rec) recorder = null;
-    if (gen !== state.gen) return;
-    const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
-    if (blob.size < 1000 || !rec.spoke) { setPhase("idle"); nothingHeard(); return; }
-    setPhase("thinking");
-    try {
-      const heard = await sarvamTranscribe(blob, state.lang === "te" ? "te-IN" : "en-IN");
-      state.sttErrors = 0;
-      if (gen !== state.gen) return;
-      setPhase("idle");
-      if (heard.text) send(heard.text); else nothingHeard();
-    } catch (e) {
-      if (gen !== state.gen) return;
-      setPhase("idle");
-      showHeard("");
-      // a bad key or no credits: stop using Sarvam. A network blip: only after two in a row.
-      state.sttErrors = (state.sttErrors || 0) + 1;
-      if (e.code === "fatal" || state.sttErrors >= 2) {
-        state.sttFailed = true;
-        state.sttFatal = e.code === "fatal";
-        toast(`${e.message} ${T("ఫోన్ వినికిడికి మారాను.", "Switched to the phone's recogniser.")}`, false);
-      } else {
-        toast(`${e.message} ${T("మళ్ళీ చెప్పండి.", "Please say it again.")}`, false);
-      }
-    }
-  };
-  rec.start(250);
-  stopTimer = setTimeout(() => stopListening(), 15000);
-  listenLevel(stream, rec, hold);
+  if (gen !== state.gen) { capture.cancel(); capture = null; return; }
+  capture.hold = hold;
+  capture.gen = gen;
+  capture.spoke = () => spoke;
 }
 
-// The orb follows the voice. The vendor stands close to the phone, so their voice
-// is much louder than the market: the first 300 ms measure the background and only
-// sound well above it counts as speech. Recording stops ~1.4 s after they finish
-// (not in hold-to-talk, which stops on release), or after 6 s with no speech.
-function listenLevel(stream, rec, hold) {
-  const ctx = new (window.AudioContext || window.webkitAudioContext)();
-  const analyser = ctx.createAnalyser();
-  analyser.fftSize = 1024;
-  ctx.createMediaStreamSource(stream).connect(analyser);
-  const buf = new Uint8Array(analyser.fftSize);
-  const started = performance.now();
-  let floor = 0, samples = 0, threshold = 18, quietSince = started;
-  const tick = () => {
-    if (!state.listening || rec.state === "inactive") { ctx.close().catch(() => {}); return; }
-    analyser.getByteTimeDomainData(buf);
-    let peak = 0;
-    for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
-    $("#mic").style.setProperty("--level", Math.min(1, peak / 64).toFixed(2));
-    const now = performance.now();
-    if (now - started < 300) {
-      floor += peak; samples += 1;
-      threshold = Math.min(60, Math.max(14, (floor / samples) * 2.2 + 6));
-    } else if (peak > threshold) {
-      rec.spoke = true; quietSince = now;
+async function finishRecording() {
+  const cap = capture;
+  capture = null;
+  if (!cap) return;
+  const gen = cap.gen;
+  const seconds = cap.seconds();
+  const spoke = cap.spoke();
+  const blob = cap.stop();
+  if (gen !== state.gen) return;
+  if (!spoke || seconds < 0.5) { setPhase("idle"); nothingHeard(); return; }
+  setPhase("thinking");
+  showHeard(T("అర్థం చేసుకుంటున్నాను…", "Understanding…"), true);
+  try {
+    const heard = await sarvamTranscribe(blob, speechLanguage());
+    state.sttErrors = 0;
+    if (gen !== state.gen) return;
+    if (!heard.text) { setPhase("idle"); nothingHeard(); return; }
+    await send(heard.text);
+  } catch (e) {
+    if (gen !== state.gen) return;
+    showHeard("");
+    // a bad key or no credits: stop using Sarvam. A network blip: only after two in a row.
+    state.sttErrors = (state.sttErrors || 0) + 1;
+    if (e.code === "fatal" || state.sttErrors >= 2) {
+      state.sttFailed = true;
+      state.sttFatal = e.code === "fatal";
+      toast(`${e.message} ${T("ఫోన్ వినికిడికి మారాను.", "Switched to the phone's recogniser.")}`, false);
+    } else {
+      toast(`${e.message} ${T("మళ్ళీ చెప్పండి.", "Please say it again.")}`, false);
     }
-    if (!hold && rec.spoke && now - quietSince > 1400) { stopListening(); return; }
-    if (!hold && !rec.spoke && now - started > 6000) { stopListening(); return; }
-    requestAnimationFrame(tick);
-  };
-  tick();
+  } finally {
+    if (gen === state.gen) setPhase("idle");
+  }
 }
 
 function stopListening() {
   if (state.phase !== "listening") return;
-  if (recorder && recorder.state !== "inactive") { recorder.stop(); return; } // onstop takes over
-  if (recognizer) { recognizer.stop(); return; }                               // onend takes over
+  if (capture) { finishRecording(); return; }
+  if (recognizer) { recognizer.stop(); return; } // onend takes over
   if (nativeRecognizer() && state.nativeGen === state.gen) {
     // Android hands back what it heard after stop(); wait for it, but not forever
     const gen = state.gen;
@@ -754,33 +1049,37 @@ function stopListening() {
   showHeard("");
 }
 
-// Tap: listen until the vendor stops talking. Press and hold: listen only while
-// held (best in a crowd: nobody else's voice is taken once the finger lifts).
+// Tap: listen until the speaker stops. Press and hold (0.6 s): listen only while
+// held, best in a crowd. A hold released within a second counts as a tap, so a
+// slow tap never ends in "didn't catch that".
 function micTap() {
   if (state.phase === "thinking") { vibrate(4); return; }
   if (state.phase === "listening") stopListening(); else startListening();
 }
 {
   const mic = $("#mic");
-  let pressTimer = null, held = false;
+  let pressTimer = null, holdStarted = 0;
   mic.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
-    mic.setPointerCapture?.(e.pointerId);
-    held = false;
+    try { mic.setPointerCapture(e.pointerId); } catch { /* not supported */ }
     clearTimeout(pressTimer);
     pressTimer = setTimeout(() => {
       pressTimer = null;
-      if (state.phase === "idle") { held = true; startListening(true); }
-    }, 350);
+      if (state.phase === "idle") { state.holding = true; holdStarted = performance.now(); startListening(true); }
+    }, 600);
   });
-  mic.addEventListener("pointerup", () => {
-    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; micTap(); }
-    else if (held) { held = false; stopListening(); }
-  });
-  mic.addEventListener("pointercancel", () => {
-    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
-    if (held) { held = false; stopListening(); }
-  });
+  const release = () => {
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; micTap(); return; }
+    if (!state.holding) return;
+    state.holding = false;
+    if (performance.now() - holdStarted < 1000) {
+      showHeard(T("వింటున్నాను…", "Listening…"), true); // short hold: carry on as a tap
+      return;
+    }
+    stopListening();
+  };
+  mic.addEventListener("pointerup", release);
+  mic.addEventListener("pointercancel", release);
   mic.addEventListener("click", (e) => { if (e.detail === 0) micTap(); }); // keyboard / screen reader
   mic.addEventListener("contextmenu", (e) => e.preventDefault());
 }
@@ -800,6 +1099,12 @@ window.addEventListener("online", () => {
 window.addEventListener("offline", refreshNet);
 
 // ---------------------------------------------------------------- start
+$("#item-search").addEventListener("input", () => loadPrices());
 applyLang();
 refreshBill();
+api("/api/settings").then((st) => {
+  state.settings = st || {};
+  applyShop();
+  if (!state.settings.onboarded) onboarding();
+});
 if (isNative()) document.body.classList.add("native");

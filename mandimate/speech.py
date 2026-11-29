@@ -57,11 +57,15 @@ class Transcript:
     elapsed_ms: int
 
 
-def default_keyterms() -> list[str]:
-    """Up to 50 terms (Sarvam limit) to bias recognition toward the stall's words."""
+def default_keyterms(category: str = "veg") -> list[str]:
+    """Up to 50 terms (Sarvam limit) to bias recognition toward the shop's words:
+    the shop type's Telugu names first, then the other products'."""
     terms: list[str] = ["కిలో", "కిలోలు", "గ్రాములు", "రూపాయలు", "కట్ట", "kilo", "grams"]
-    terms += [item.telugu for item in ITEMS]  # every Telugu name fits first
-    terms += [item.english for item in ITEMS]
+    first = [item for item in ITEMS if item.category == category]
+    rest = [item for item in ITEMS if item.category != category]
+    terms += [item.telugu for item in first]
+    terms += [item.telugu for item in rest]
+    terms += [item.english for item in first]
     seen: set[str] = set()
     unique = [t for t in terms if not (t in seen or seen.add(t))]
     return [t[:64] for t in unique[:50]]

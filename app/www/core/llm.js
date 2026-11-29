@@ -1,0 +1,243 @@
+// Understanding free speech with a language model (Sarvam-105B), safely.
+//
+// The model only READS: it turns whatever the shopkeeper said (Telugu, English,
+// both mixed, any dialect, any word order) into a short list of actions as JSON.
+// It never calculates: amounts come from billing.js. And it is GROUNDED: every
+// quantity, price and payment it returns must be a number the transcript really
+// contains (digits or number words the rule lexer reads). A model that turns
+// "1.5 kg" into "15 kg", or invents a price, is rejected and the rules take over.
+//
+// Request format: https://docs.sarvam.ai/api/token-factory/chat-completions (read 2026-11-29).
+
+import { F } from "./frac.js";
+import { Unit } from "./billing.js";
+import { ITEMS, ITEMS_BY_KEY, lex, tokenize } from "./parser.js";
+
+export const LLM_URL = "https://api.sarvam.ai/v1/chat/completions";
+export const LLM_MODEL = "sarvam-105b-conversations"; // tuned for real-time dialogue, no thinking delay
+const UNITS = Object.values(Unit);
+const MODES = ["cash", "upi", "credit"];
+
+export class LlmError extends Error {
+  constructor(message, code = "") { super(message); this.code = code; }
+}
+
+// ---------------------------------------------------------------- prompt
+
+const SYSTEM = `You read what an Indian shopkeeper says while billing a customer and output JSON actions.
+The shop may sell vegetables, groceries (kirana) or anything else. Speech is Telugu, English or both mixed,
+in any dialect or word order, possibly with speech-recognition mistakes. Numbers may be digits or words
+(Telugu: okati/ఒకటి=1, rendu=2, ara/అర=half, pavu=quarter, muppavu=three quarters, padi=10, vanda=100).
+
+Output ONLY one JSON object, no other text:
+{"lang":"te"|"en", "actions":[...]}
+"lang" = the language the shopkeeper mostly used ("te" if any Telugu).
+
+Actions (use only these):
+{"op":"set_item","item":"<catalog key or null>","name":"<product name as said, if not in catalog>","qty":"<number>"|null,
+ "unit":"kg|g|l|ml|piece|dozen|bunch|packet"|null,"rate":"<price>"|null,"rate_qty":"<number>"|null,"rate_unit":"<unit>"|null,
+ "total_price":"<price for this whole quantity>"|null,"add":true|false}
+   - add=true only when they say MORE of something already on the bill ("inka", "another", "plus").
+   - Saying an item that is already on the bill again REPLACES its quantity (add=false). A corrected
+     number ("not 3, 2 kilos") is the new value; ignore the wrong one.
+   - "kilo 40" / "40 per kilo" -> rate 40, rate_qty 1, rate_unit kg. "3 for 20" -> rate 20, rate_qty 3.
+   - "100 rupees worth" / "total 80" -> total_price. Only a price with no quantity -> qty null (sets the price).
+{"op":"remove_item","item":"<key>"}            remove one product from the bill
+{"op":"clear_bill"}                            cancel / clear the whole bill
+{"op":"save_bill","customer":"<name>"|null,"payments":[{"mode":"cash|upi|credit","amount":"<number>"}],"rest":"cash|upi|credit"|null}
+   - payments = parts said WITH an amount. rest = how the remaining (or whole) amount is paid.
+   - "UPI 200, rest credit" -> payments [{upi,200}], rest "credit". "all credit on Ramesh" -> customer "Ramesh", rest "credit".
+   - "save" / "done" / "ayyindi" with no mode -> rest null.
+{"op":"customer_payment","customer":"<name>","amount":"<number>","mode":"cash|upi"}   a customer paying back old credit
+{"op":"query","kind":"bill|sales_today|sales_yesterday|item_sales|due","item":"<key>"|null,"customer":"<name>"|null}
+   - bill = read the current bill / total; due = who owes how much (customer optional).
+{"op":"answer_name","customer":"<name>"}       when the app asked whose name, and they just say a name
+{"op":"unclear","question_te":"<short Telugu question>","question_en":"<short English question>"}
+
+Rules: never compute amounts or totals. Copy numbers exactly as spoken (convert number words to digits).
+Use catalog keys when the product matches (any language or spelling); otherwise item null and give "name".
+Write customer names as spoken (Telugu script stays Telugu). If nothing billing-related was said, use "unclear".`;
+
+const EXAMPLES = [
+  ["టమాట రెండు కిలోలు కిలో నలభై, onion one kg 35",
+    { lang: "te", actions: [
+      { op: "set_item", item: "tomato", qty: "2", unit: "kg", rate: "40", rate_qty: "1", rate_unit: "kg", total_price: null, add: false },
+      { op: "set_item", item: "onion", qty: "1", unit: "kg", rate: "35", rate_qty: "1", rate_unit: "kg", total_price: null, add: false }] }],
+  ["Ramesh ki rasko, phonepe lo 200 vesadu migatadi appu",
+    { lang: "te", actions: [{ op: "save_bill", customer: "Ramesh", payments: [{ mode: "upi", amount: "200" }], rest: "credit" }] }],
+  ["ఆ ఉల్లిపాయ వద్దు, బియ్యం ఇంకో కిలో వేయి",
+    { lang: "te", actions: [{ op: "remove_item", item: "onion" },
+      { op: "set_item", item: "rice", qty: "1", unit: "kg", rate: null, rate_qty: null, rate_unit: null, total_price: null, add: true }] }],
+];
+
+function catalogText() {
+  return ITEMS.map((i) => `${i.key}=${i.english}/${i.telugu}${i.extra?.length ? `/${i.extra.join("/")}` : ""}`).join("; ");
+}
+
+/** context: {bill: serialized bill|null, pending: string|null, customers: [names], history: [[said, reply]]} */
+export function buildMessages(text, context = {}) {
+  const bill = context.bill?.lines?.length
+    ? context.bill.lines.map((l) => `${l.item} ${l.qty} ${l.unit} @ ${l.rate_label}`).join("; ")
+    : "empty";
+  const facts = [
+    `Catalog: ${catalogText()}`,
+    `Current bill: ${bill}`,
+    context.pending ? `The app just asked: ${context.pending}` : null,
+    context.customers?.length ? `Known customers: ${context.customers.slice(0, 60).join(", ")}` : null,
+  ].filter(Boolean).join("\n");
+  const messages = [{ role: "system", content: `${SYSTEM}\n\n${facts}` }];
+  for (const [said, out] of EXAMPLES) {
+    messages.push({ role: "user", content: said }, { role: "assistant", content: JSON.stringify(out) });
+  }
+  for (const [said, answer] of (context.history || []).slice(-2)) {
+    messages.push({ role: "user", content: said }, { role: "assistant", content: answer });
+  }
+  messages.push({ role: "user", content: text });
+  return messages;
+}
+
+// ---------------------------------------------------------------- calling
+
+/** The first complete JSON object in the model's reply (it may add fences or words). */
+export function extractJson(content) {
+  const s = String(content || "").replace(/<think>[\s\S]*?<\/think>/g, "");
+  const start = s.indexOf("{");
+  if (start < 0) return null;
+  let depth = 0, inStr = false, esc = false;
+  for (let i = start; i < s.length; i++) {
+    const c = s[i];
+    if (inStr) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) {
+      try { return JSON.parse(s.slice(start, i + 1)); } catch { return null; }
+    }
+  }
+  return null;
+}
+
+export async function callModel(messages, key, { fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let resp;
+  try {
+    resp = await fetchImpl(LLM_URL, {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: { "api-subscription-key": key, "content-type": "application/json" },
+      body: JSON.stringify({ model: LLM_MODEL, messages, temperature: 0.1, max_tokens: 700 }),
+    });
+  } catch {
+    throw new LlmError("could not reach Sarvam", "network");
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!resp.ok) {
+    const fatal = [401, 402, 403].includes(resp.status);
+    throw new LlmError(`Sarvam chat error ${resp.status}`, fatal ? "fatal" : "");
+  }
+  const body = await resp.json();
+  const content = body?.choices?.[0]?.message?.content;
+  const json = extractJson(content);
+  if (!json || !Array.isArray(json.actions)) throw new LlmError("no JSON in the reply", "format");
+  return json;
+}
+
+// ---------------------------------------------------------------- grounding
+
+/** Every number the transcript contains (digits or words), with kg<->g, L<->ml forms
+ *  and "1 kg 200 g" style sums. */
+export function groundedNumbers(text) {
+  const nums = lex(tokenize(text)).filter((l) => l.kind === "NUM").map((l) => l.value);
+  for (const m of String(text).matchAll(/\d+(?:\.\d+)?/g)) nums.push(F(m[0]));
+  const out = new Set();
+  const add = (v) => { try { out.add(F(v.toString()).toString()); } catch { /* not a number */ } };
+  for (const n of nums) { add(n); add(n.div(1000)); add(n.mul(1000)); }
+  for (const a of nums) for (const b of nums) if (!a.eq(b)) add(a.add(b.div(1000)));
+  add(F(1)); // "kilo tomato" = 1 kilo; a rate is per 1 unit
+  return out;
+}
+
+const num = (v) => {
+  if (v === null || v === undefined || v === "") return null;
+  try { const f = F(String(v).replace(/[₹,\s]/g, "")); return f.gt(0) ? f : null; } catch { return undefined; }
+};
+
+/**
+ * Checks the model's actions and turns them into the assistant's commands.
+ * Returns {commands, lang, newItems} or null when anything is invented or malformed.
+ */
+export function toCommands(json, text) {
+  const allowed = groundedNumbers(text);
+  const ok = (f) => f === null || allowed.has(f.toString());
+  const lang = json.lang === "en" ? "en" : "te";
+  const commands = [];
+  const newItems = [];
+  let order = null;
+  const flush = () => { if (order) { commands.push(order); order = null; } };
+  const base = (intent, extra = {}) => ({ intent, lines: [], correction: false, addMore: false, payment: null,
+    query: null, removed: [], unresolved: [], lang, barePrice: null, barePriceUnit: null,
+    payments: [], rest: null, customer: null, amount: null, ...extra });
+
+  for (const a of json.actions.slice(0, 20)) {
+    if (!a || typeof a !== "object") return null;
+    if (a.op === "set_item") {
+      const qty = num(a.qty), rate = num(a.rate), rateQty = num(a.rate_qty), total = num(a.total_price);
+      if ([qty, rate, rateQty, total].includes(undefined)) return null;
+      if (![qty, rate, rateQty, total].every(ok)) return null;
+      const unit = UNITS.includes(a.unit) ? a.unit : null;
+      const rateUnit = UNITS.includes(a.rate_unit) ? a.rate_unit : null;
+      let key = a.item && ITEMS_BY_KEY[a.item] ? a.item : null;
+      if (!key) {
+        const name = String(a.name || "").trim();
+        if (!name || name.length > 40) return null;
+        key = `new:${name}`; // created by the caller, with this unit
+        newItems.push({ key, name, unit: unit || rateUnit || Unit.PIECE });
+      }
+      if (qty === null && rate === null && total === null) return null;
+      order ||= base("order");
+      order.lines.push({
+        item: key, qty, unit, price: total ?? rate, priceUnit: total ? null : rateUnit,
+        pricePerQty: total ? F(1) : (rateQty || F(1)), priceIsTotal: Boolean(total), bares: [], add: Boolean(a.add),
+      });
+      continue;
+    }
+    flush();
+    if (a.op === "remove_item") {
+      if (!ITEMS_BY_KEY[a.item]) return null;
+      commands.push(base("remove", { removed: [a.item] }));
+    } else if (a.op === "clear_bill") {
+      commands.push(base("cancel"));
+    } else if (a.op === "save_bill") {
+      const payments = [];
+      for (const p of Array.isArray(a.payments) ? a.payments : []) {
+        const amount = num(p?.amount);
+        if (!MODES.includes(p?.mode) || !amount || !ok(amount)) return null;
+        payments.push({ mode: p.mode, amount: amount.toString() });
+      }
+      const rest = MODES.includes(a.rest) ? a.rest : null;
+      commands.push(base("confirm", { payments, rest, payment: rest || payments[0]?.mode || null,
+        customer: a.customer ? String(a.customer).trim().slice(0, 40) : null }));
+    } else if (a.op === "customer_payment") {
+      const amount = num(a.amount);
+      if (!amount || !ok(amount) || !a.customer) return null;
+      commands.push(base("customer_payment", { customer: String(a.customer).trim(), amount: amount.toString(),
+        payment: a.mode === "upi" ? "upi" : "cash" }));
+    } else if (a.op === "answer_name") {
+      if (!a.customer) return null;
+      commands.push(base("confirm", { customer: String(a.customer).trim().slice(0, 40), answerOnly: true }));
+    } else if (a.op === "query") {
+      const kinds = { bill: "read_bill", sales_today: "total", sales_yesterday: "total", item_sales: "item", due: "due" };
+      if (!kinds[a.kind]) return null;
+      if (a.kind === "bill") commands.push(base("read_bill"));
+      else commands.push(base("query", { query: { kind: kinds[a.kind], day: a.kind === "sales_yesterday" ? "yesterday" : "today",
+        item: ITEMS_BY_KEY[a.item] ? a.item : null, customer: a.customer || null } }));
+    } else if (a.op === "unclear") {
+      commands.push(base("unclear", { question: { te: String(a.question_te || ""), en: String(a.question_en || "") } }));
+    } else {
+      return null;
+    }
+  }
+  flush();
+  return commands.length ? { commands, lang, newItems } : null;
+}

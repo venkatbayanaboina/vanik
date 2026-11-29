@@ -1684,5 +1684,109 @@
   "setup": [
    "tomato 2 kilo 40"
   ]
+ },
+ {
+  "category": "kirana",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "rice",
+     "5",
+     "kg",
+     "300"
+    ],
+    [
+     "oil",
+     "1",
+     "l",
+     "140"
+    ]
+   ],
+   "payable": "440"
+  },
+  "id": "kirana-1",
+  "say": "rice 5 kilo 60, oil 1 litre 140"
+ },
+ {
+  "category": "kirana",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "ghee",
+     "500",
+     "ml",
+     "300"
+    ]
+   ],
+   "payable": "300"
+  },
+  "id": "kirana-2",
+  "say": "500 ml ghee 600 per litre"
+ },
+ {
+  "category": "kirana",
+  "expect": {
+   "intent": "order",
+   "lang": "te",
+   "lines": [
+    [
+     "milk",
+     "2",
+     "packet",
+     "60"
+    ]
+   ],
+   "payable": "60"
+  },
+  "id": "kirana-3",
+  "say": "పాలు రెండు ప్యాకెట్లు 30"
+ },
+ {
+  "category": "kirana",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "toor_dal",
+     "0.5",
+     "kg",
+     "70"
+    ],
+    [
+     "soap",
+     "3",
+     "piece",
+     "120"
+    ]
+   ],
+   "payable": "190"
+  },
+  "id": "kirana-4",
+  "say": "కంది పప్పు అర కిలో 140, సబ్బు 3 40"
+ },
+ {
+  "category": "kirana",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "eggs",
+     "12",
+     "piece",
+     "72"
+    ],
+    [
+     "water_bottle",
+     "2",
+     "piece",
+     "40"
+    ]
+   ],
+   "payable": "112"
+  },
+  "id": "kirana-5",
+  "say": "eggs 12 at 6, water 2 bottles 20"
  }
 ]

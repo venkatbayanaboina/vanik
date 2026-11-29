@@ -6,7 +6,7 @@
 import { F, Frac, ZERO } from "./frac.js";
 
 export const Unit = Object.freeze({
-  KG: "kg", G: "g", PIECE: "piece", DOZEN: "dozen", BUNCH: "bunch",
+  KG: "kg", G: "g", PIECE: "piece", DOZEN: "dozen", BUNCH: "bunch", L: "l", ML: "ml", PACKET: "packet",
 });
 
 const DIMENSION = {
@@ -15,6 +15,9 @@ const DIMENSION = {
   piece: ["count", F(1)],
   dozen: ["count", F(12)],
   bunch: ["bunch", F(1)],
+  l: ["volume", F(1)],
+  ml: ["volume", F("0.001")],
+  packet: ["packet", F(1)],
 };
 
 export const MAX_SANE_KG = F(50);
@@ -39,9 +42,9 @@ export function fmtQty(value) {
 }
 
 export function describeQty(qty, unit) {
-  if (unit === Unit.G) return `${fmtQty(qty)} g`;
-  if (unit === Unit.KG) return `${fmtQty(qty)} kg`;
-  const label = qty.eq(1) ? unit : { piece: "pieces", dozen: "dozen", bunch: "bunches" }[unit];
+  if (unit === Unit.G || unit === Unit.KG || unit === Unit.ML) return `${fmtQty(qty)} ${unit}`;
+  if (unit === Unit.L) return `${fmtQty(qty)} L`;
+  const label = qty.eq(1) ? unit : { piece: "pieces", dozen: "dozen", bunch: "bunches", packet: "packets" }[unit];
   return `${fmtQty(qty)} ${label}`;
 }
 
@@ -54,10 +57,11 @@ export class Rate {
   }
 
   label() {
-    const unit = this.perUnit === Unit.KG || this.perUnit === Unit.G ? "kg" : this.perUnit;
-    if (this.perUnit === Unit.G) {
-      const perKg = this.amount.div(this.perQty.mul(F("0.001")));
-      return `₹${fmtMoney(perKg)}/kg`;
+    const unit = { g: "kg", ml: "L", l: "L" }[this.perUnit] || this.perUnit;
+    if (this.perUnit === Unit.G || this.perUnit === Unit.ML) {
+      // ₹ per gram / ml is never how a shop talks: show per kg / litre
+      const perBase = this.amount.div(this.perQty.mul(F("0.001")));
+      return `₹${fmtMoney(perBase)}/${unit}`;
     }
     if (this.perQty.eq(1)) return `₹${fmtMoney(this.amount)}/${unit}`;
     return `₹${fmtMoney(this.amount)} per ${fmtQty(this.perQty)} ${unit}`;
@@ -100,10 +104,10 @@ export class Line {
   warnings() {
     const out = [];
     const [dimension, base] = toBase(this.qty, this.unit);
-    if (dimension === "weight" && base.gt(MAX_SANE_KG)) {
+    if ((dimension === "weight" || dimension === "volume") && base.gt(MAX_SANE_KG)) {
       out.push(`${this.item}: ${fmtQty(base)} kg is unusually large, please check`);
     }
-    if (dimension !== "weight" && base.gt(MAX_SANE_COUNT)) {
+    if (dimension !== "weight" && dimension !== "volume" && base.gt(MAX_SANE_COUNT)) {
       out.push(`${this.item}: ${fmtQty(base)} is unusually many, please check`);
     }
     const [, rateBase] = toBase(this.rate.perQty, this.rate.perUnit);

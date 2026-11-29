@@ -31,6 +31,9 @@ class Unit(StrEnum):
     PIECE = "piece"
     DOZEN = "dozen"
     BUNCH = "bunch"
+    L = "l"
+    ML = "ml"
+    PACKET = "packet"
 
 
 # Units that can be converted into each other, with the size of one unit in
@@ -41,6 +44,9 @@ _DIMENSION: dict[Unit, tuple[str, Decimal]] = {
     Unit.PIECE: ("count", Decimal("1")),
     Unit.DOZEN: ("count", Decimal("12")),
     Unit.BUNCH: ("bunch", Decimal("1")),
+    Unit.L: ("volume", Decimal("1")),
+    Unit.ML: ("volume", Decimal("0.001")),
+    Unit.PACKET: ("packet", Decimal("1")),
 }
 
 
@@ -66,11 +72,11 @@ class Rate:
     per_qty: Decimal = Decimal("1")
 
     def label(self) -> str:
-        unit = "kg" if self.per_unit in (Unit.KG, Unit.G) else self.per_unit.value
-        if self.per_unit is Unit.G:
-            # ₹ per gram is never how a vendor talks: show per kg
-            per_kg = self.amount / (self.per_qty * Decimal("0.001"))
-            return f"₹{fmt_money(per_kg)}/kg"
+        unit = {Unit.G: "kg", Unit.ML: "L", Unit.L: "L"}.get(self.per_unit, self.per_unit.value)
+        if self.per_unit in (Unit.G, Unit.ML):
+            # ₹ per gram / ml is never how a shop talks: show per kg / litre
+            per_base = self.amount / (self.per_qty * Decimal("0.001"))
+            return f"₹{fmt_money(per_base)}/{unit}"
         if self.per_qty == 1:
             return f"₹{fmt_money(self.amount)}/{unit}"
         return f"₹{fmt_money(self.amount)} per {fmt_qty(self.per_qty)} {unit}"
@@ -91,9 +97,9 @@ class Line:
     def warnings(self) -> list[str]:
         out: list[str] = []
         dimension, base = to_base(self.qty, self.unit)
-        if dimension == "weight" and base > MAX_SANE_KG:
+        if dimension in ("weight", "volume") and base > MAX_SANE_KG:
             out.append(f"{self.item}: {fmt_qty(base)} kg is unusually large, please check")
-        if dimension != "weight" and base > MAX_SANE_COUNT:
+        if dimension not in ("weight", "volume") and base > MAX_SANE_COUNT:
             out.append(f"{self.item}: {fmt_qty(base)} is unusually many, please check")
         _, rate_base = to_base(self.rate.per_qty, self.rate.per_unit)
         per_base = self.rate.amount / rate_base
@@ -152,13 +158,15 @@ def fmt_qty(value: Decimal) -> str:
 
 
 def describe_qty(qty: Decimal, unit: Unit) -> str:
-    if unit is Unit.G:
-        return f"{fmt_qty(qty)} g"
-    if unit is Unit.KG:
-        return f"{fmt_qty(qty)} kg"
+    if unit in (Unit.G, Unit.KG, Unit.ML):
+        return f"{fmt_qty(qty)} {unit.value}"
+    if unit is Unit.L:
+        return f"{fmt_qty(qty)} L"
     label = (
         unit.value
         if qty == 1
-        else {"piece": "pieces", "dozen": "dozen", "bunch": "bunches"}[unit.value]
+        else {"piece": "pieces", "dozen": "dozen", "bunch": "bunches", "packet": "packets"}[
+            unit.value
+        ]
     )
     return f"{fmt_qty(qty)} {label}"

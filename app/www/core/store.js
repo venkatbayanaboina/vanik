@@ -4,6 +4,7 @@
 // "Today" is the calendar day in India (IST, UTC+5:30), as at the stall.
 
 import { Bill, Line, Rate } from "./billing.js";
+import { F, ZERO } from "./frac.js";
 
 const IST_MS = 5.5 * 3600 * 1000;
 const MAX_LOG = 500;
@@ -71,24 +72,41 @@ export class Store {
     this._write(vendor, data);
   }
 
-  confirmDraft(vendor, paymentMode) {
+  /**
+   * Saves the open bill. `payments` is [{mode, amount}] in rupees (strings) and must
+   * add up to the payable amount (the assistant makes sure); a single mode string
+   * still works and means "all of it". Credit needs a customer: it goes on their
+   * account in the ledger.
+   */
+  confirmDraft(vendor, payments, customerId = null) {
     const data = this._read(vendor);
     if (!data.draft) return null;
     const bill = new Bill(data.draft.lines.map(Line.fromJSON));
     const now = this.now();
+    if (typeof payments === "string") payments = [{ mode: payments, amount: bill.payable.toString() }];
+    payments = payments.filter((p) => F(p.amount).gt(0));
+    if (!payments.length) payments = [{ mode: "cash", amount: bill.payable.toString() }];
+    const modes = [...new Set(payments.map((p) => p.mode))];
+    const id = data.nextBillId++;
     const saved = {
-      id: data.nextBillId++,
+      id,
       status: "CONFIRMED",
       createdAt: data.draft.createdAt,
       confirmedAt: now.toISOString(),
       day: istDate(now),
-      paymentMode,
+      paymentMode: modes.length === 1 ? modes[0] : "split",
+      payments,
+      customerId,
       lines: data.draft.lines,
       total: bill.total.toString(),
       payable: bill.payable.toString(),
       roundOff: bill.roundOff.toString(),
     };
     data.bills.push(saved);
+    const credit = payments.filter((p) => p.mode === "credit").reduce((a, p) => a.add(F(p.amount)), ZERO);
+    if (customerId && credit.gt(0)) {
+      (data.ledger ||= []).push({ at: now.toISOString(), customerId, kind: "credit", amount: credit.toString(), billId: id });
+    }
     data.draft = null;
     // remember what was actually charged
     for (const line of bill.lines) {
@@ -109,8 +127,16 @@ export class Store {
   // ------------------------------------------------------------- history
 
   _saved(b) {
+    const bill = new Bill(b.lines.map(Line.fromJSON));
     return { id: b.id, status: b.status, confirmedAt: new Date(b.confirmedAt), day: b.day,
-             paymentMode: b.paymentMode, bill: new Bill(b.lines.map(Line.fromJSON)) };
+             paymentMode: b.paymentMode, customerId: b.customerId || null,
+             payments: b.payments || [{ mode: b.paymentMode || "cash", amount: bill.payable.toString() }],
+             bill };
+  }
+
+  recentBills(vendor, limit = 50) {
+    return this._read(vendor).bills.filter((b) => b.status === "CONFIRMED")
+      .slice(-limit).reverse().map((b) => this._saved(b));
   }
 
   getBill(vendor, id) {
@@ -144,6 +170,84 @@ export class Store {
     for (const item of Object.keys(data.prices).sort()) out[item] = this.getPrice(vendor, item);
     return out;
   }
+
+  // ------------------------------------------------------------- customers + credit
+
+  customers(vendor) { return Object.values(this._read(vendor).customers || {}); }
+
+  getCustomer(vendor, id) { return (this._read(vendor).customers || {})[id] || null; }
+
+  /** The customer with this name (any case, any spacing), created if new. */
+  customerByName(vendor, name, create = true) {
+    const clean = String(name || "").normalize("NFC").replace(/\s+/g, " ").trim();
+    if (!clean) return null;
+    const key = clean.toLowerCase();
+    const data = this._read(vendor);
+    data.customers ||= {};
+    const found = Object.values(data.customers).find((c) =>
+      c.name.toLowerCase() === key || (c.aliases || []).some((a) => a.toLowerCase() === key));
+    if (found || !create) return found || null;
+    const id = `c${(data.nextCustomerId ||= 1)}`;
+    data.nextCustomerId += 1;
+    data.customers[id] = { id, name: clean, phone: "", aliases: [], createdAt: this.now().toISOString() };
+    this._write(vendor, data);
+    return data.customers[id];
+  }
+
+  updateCustomer(vendor, id, fields) {
+    const data = this._read(vendor);
+    const c = (data.customers || {})[id];
+    if (!c) return null;
+    Object.assign(c, fields);
+    this._write(vendor, data);
+    return c;
+  }
+
+  /** Money a customer paid back towards their credit. */
+  recordPayment(vendor, customerId, amount, mode = "cash") {
+    const data = this._read(vendor);
+    const entry = { at: this.now().toISOString(), customerId, kind: "payment", amount: F(amount).toString(), mode };
+    (data.ledger ||= []).push(entry);
+    this._write(vendor, data);
+    return entry;
+  }
+
+  ledger(vendor, customerId = null) {
+    return (this._read(vendor).ledger || []).filter((e) => !customerId || e.customerId === customerId);
+  }
+
+  /** What the customer still owes: credit given minus payments received. */
+  balance(vendor, customerId) {
+    return this.ledger(vendor, customerId).reduce(
+      (sum, e) => (e.kind === "credit" ? sum.add(F(e.amount)) : sum.sub(F(e.amount))), ZERO);
+  }
+
+  /** Everyone who owes something, largest first. */
+  dues(vendor) {
+    return this.customers(vendor)
+      .map((c) => ({ customer: c, balance: this.balance(vendor, c.id) }))
+      .filter((d) => !d.balance.eq(0))
+      .sort((a, b) => b.balance.cmp(a.balance));
+  }
+
+  // ------------------------------------------------------------- settings
+
+  settings(vendor) { return this._read(vendor).settings || {}; }
+
+  saveSettings(vendor, fields) {
+    const data = this._read(vendor);
+    data.settings = { ...(data.settings || {}), ...fields };
+    this._write(vendor, data);
+    return data.settings;
+  }
+
+  /** Replaces everything with a backup made by exportAll(). */
+  importAll(vendor, data) {
+    if (!data || typeof data !== "object" || !Array.isArray(data.bills)) throw new Error("not a MandiMate backup");
+    this._write(vendor, { ...empty(), ...data });
+  }
+
+  eraseAll(vendor) { this.storage.removeItem(this._key(vendor)); }
 
   // ------------------------------------------------------------- vendor's vegetables
 

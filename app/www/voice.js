@@ -64,16 +64,103 @@ async function sarvamFetch(path, init) {
   return resp.json();
 }
 
+/**
+ * Speech to text with saaras:v4. mode "codemix" keeps English words in English and
+ * Telugu in Telugu script ("టమాట 2 kg"), numbers as digits; "unknown" lets Sarvam
+ * detect the language. Max 30 s per request (REST API), WAV preferred.
+ */
 export async function sarvamTranscribe(blob, language = "te-IN") {
   const form = new FormData();
-  form.append("file", blob, "speech.webm");
+  form.append("file", blob, "speech.wav");
   form.append("model", "saaras:v4");
-  form.append("mode", "transcribe"); // spoken numbers come back as digits
+  form.append("mode", "codemix");
   form.append("language_code", language);
   form.append("keyterms", JSON.stringify(keyterms()));
   const started = performance.now();
   const body = await sarvamFetch("/speech-to-text", { method: "POST", body: form });
-  return { text: String(body.transcript || "").trim(), ms: Math.round(performance.now() - started) };
+  return { text: String(body.transcript || "").trim(), language: body.language_code || null,
+           ms: Math.round(performance.now() - started) };
+}
+
+// ---------------------------------------------------------------- recording
+// The microphone is read sample by sample (Web Audio) and packed as 16 kHz 16-bit
+// WAV, the format Sarvam prefers: no dependence on which codecs a phone's
+// MediaRecorder happens to support.
+
+export const MAX_SECONDS = 28; // Sarvam REST limit is 30 s
+
+export async function startCapture(onFrame) {
+  if (!navigator.mediaDevices?.getUserMedia) throw new VoiceError("This phone's browser cannot record.", "none");
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  } catch (e) {
+    const denied = /denied|permission|notallowed/i.test(`${e?.name} ${e?.message}`);
+    throw new VoiceError(denied ? "Microphone permission was refused." : "The microphone is busy or missing.", denied ? "perm" : "busy");
+  }
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx();
+  if (ctx.state === "suspended") { try { await ctx.resume(); } catch { /* resumes on next gesture */ } }
+  const source = ctx.createMediaStreamSource(stream);
+  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  const chunks = [];
+  let length = 0;
+  const maxLength = MAX_SECONDS * ctx.sampleRate;
+  proc.onaudioprocess = (e) => {
+    if (length >= maxLength) return;
+    const data = e.inputBuffer.getChannelData(0);
+    chunks.push(new Float32Array(data));
+    length += data.length;
+    let peak = 0;
+    for (let i = 0; i < data.length; i += 4) { const v = Math.abs(data[i]); if (v > peak) peak = v; }
+    onFrame?.(peak, length / ctx.sampleRate);
+  };
+  source.connect(proc);
+  proc.connect(ctx.destination); // required for processing to run; the output stays silent
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    proc.onaudioprocess = null;
+    try { proc.disconnect(); source.disconnect(); } catch { /* already */ }
+    stream.getTracks().forEach((t) => t.stop());
+    ctx.close().catch(() => {});
+  };
+  return {
+    stop() { close(); return encodeWav(chunks, length, ctx.sampleRate); },
+    cancel: close,
+    seconds: () => length / ctx.sampleRate,
+  };
+}
+
+/** Float32 chunks at `rate` -> 16 kHz mono 16-bit PCM WAV Blob. */
+export function encodeWav(chunks, length, rate, target = 16000) {
+  const ratio = rate / target;
+  const outLength = Math.floor(length / ratio);
+  const pcm = new Int16Array(outLength);
+  // flatten lazily: walk chunks while averaging each output window
+  let chunk = 0, offset = 0;
+  const sampleAt = (i) => {
+    while (chunk < chunks.length && i - offset >= chunks[chunk].length) { offset += chunks[chunk].length; chunk++; }
+    return chunk < chunks.length ? chunks[chunk][i - offset] : 0;
+  };
+  for (let o = 0; o < outLength; o++) {
+    const from = Math.floor(o * ratio), to = Math.max(from + 1, Math.floor((o + 1) * ratio));
+    let sum = 0;
+    for (let i = from; i < to; i++) sum += sampleAt(i);
+    const v = Math.max(-1, Math.min(1, sum / (to - from)));
+    pcm[o] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  const buf = new ArrayBuffer(44 + pcm.byteLength);
+  const dv = new DataView(buf);
+  const str = (off, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(off + i, t.charCodeAt(i)); };
+  str(0, "RIFF"); dv.setUint32(4, 36 + pcm.byteLength, true); str(8, "WAVE");
+  str(12, "fmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, target, true); dv.setUint32(28, target * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+  str(36, "data"); dv.setUint32(40, pcm.byteLength, true);
+  new Int16Array(buf, 44).set(pcm);
+  return new Blob([buf], { type: "audio/wav" });
 }
 
 const ttsCache = new Map();

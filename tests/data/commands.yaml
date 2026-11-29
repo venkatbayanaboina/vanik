@@ -533,3 +533,30 @@
   setup: ["tomato 2 kilo 40"]
   say: bill malli cheppu
   expect: {intent: read_bill, reply_contains: "Tomato 2 kg ₹80"}
+
+# --- kirana / general store: litres, ml, packets, pieces
+
+- id: kirana-1
+  category: kirana
+  say: rice 5 kilo 60, oil 1 litre 140
+  expect: {intent: order, lines: [[rice, "5", kg, "300"], [oil, "1", l, "140"]], payable: "440"}
+
+- id: kirana-2
+  category: kirana
+  say: 500 ml ghee 600 per litre
+  expect: {intent: order, lines: [[ghee, "500", ml, "300"]], payable: "300"}
+
+- id: kirana-3
+  category: kirana
+  say: పాలు రెండు ప్యాకెట్లు 30
+  expect: {intent: order, lang: te, lines: [[milk, "2", packet, "60"]], payable: "60"}
+
+- id: kirana-4
+  category: kirana
+  say: కంది పప్పు అర కిలో 140, సబ్బు 3 40
+  expect: {intent: order, lines: [[toor_dal, "0.5", kg, "70"], [soap, "3", piece, "120"]], payable: "190"}
+
+- id: kirana-5
+  category: kirana
+  say: eggs 12 at 6, water 2 bottles 20
+  expect: {intent: order, lines: [[eggs, "12", piece, "72"], [water_bottle, "2", piece, "40"]], payable: "112"}

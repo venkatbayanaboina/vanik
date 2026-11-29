@@ -89,7 +89,9 @@ def test_keyterms_include_every_telugu_vegetable_name():
 
     terms = default_keyterms()
     assert len(terms) <= 50
-    assert all(item.telugu in terms for item in ITEMS)
+    assert all(item.telugu in terms for item in ITEMS if item.category == "veg")
+    grocery = default_keyterms("grocery")
+    assert all(item.telugu in grocery for item in ITEMS if item.category == "grocery")
 
 
 def test_speak_uses_a_telugu_voice_and_caches():

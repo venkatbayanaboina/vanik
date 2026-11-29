@@ -413,9 +413,51 @@ export function detectLang(tokens, text) {
   return tokens.some((t) => ROMAN_TELUGU_HINTS.has(t)) ? "te" : "en";
 }
 
+// ---------------------------------------------------------------- names + payments
+
+const ALL_KNOWN = new Set([...Object.values(S).flatMap((set) => [...set]), ...Object.keys(PAYMENT_WORDS),
+  "on", "in", "to", "for", "his", "her", "my", "the", "a", "an", "and", "is", "it", "this", "that", "please",
+  "bill", "save", "write", "put", "mida", "meeda", "మీద", "రాయి", "రాయండి", "సేవ్", "చేయి", "చెయ్యి",
+  "cheyyi", "rayi", "raayi", "ki", "ku", "కి", "కు", "garu", "గారు", "anna", "అన్న", "amma", "అమ్మ"]);
+
+const isNameWord = (lx) => lx.kind === "WORD" && !ALL_KNOWN.has(lx.raw) && !/^\d/.test(lx.raw) && lx.raw.length > 1;
+const titleCase = (w) => (/[a-z]/.test(w[0]) ? w[0].toUpperCase() + w.slice(1) : w);
+
+/** A customer's name in the sentence: the word before "peru"/"పేరు", after
+ *  "name"/"for", or else the first word that is not a known word. */
+export function nameFrom(lexes) {
+  const at = lexes.findIndex((l) => S.NAME_WORDS.has(l.raw));
+  if (at > 0 && isNameWord(lexes[at - 1])) {
+    const words = [lexes[at - 1].raw];
+    if (at > 1 && isNameWord(lexes[at - 2])) words.unshift(lexes[at - 2].raw);
+    return words.map(titleCase).join(" ");
+  }
+  const after = lexes.findIndex((l) => l.raw === "name" || l.raw === "for");
+  if (after >= 0 && isNameWord(lexes[after + 1] || {})) return titleCase(lexes[after + 1].raw);
+  const first = lexes.find(isNameWord);
+  return first ? titleCase(first.raw) : null;
+}
+
+/** "upi 200, migatadi appu" -> payments [{upi, 200}], rest "credit". */
+function paymentsFrom(lexes) {
+  const payments = [];
+  let rest = null;
+  lexes.forEach((lx, i) => {
+    const mode = lx.kind === "WORD" ? PAYMENT_WORDS[lx.raw] : null;
+    if (!mode) return;
+    const next = lexes[i + 1]?.kind === "NUM" ? lexes[i + 1] : (lexes[i + 1]?.kind === "RUPEE" && lexes[i + 2]?.kind === "NUM" ? lexes[i + 2] : null);
+    const prev = lexes[i - 1]?.kind === "NUM" ? lexes[i - 1] : (lexes[i - 1]?.kind === "RUPEE" && lexes[i - 2]?.kind === "NUM" ? lexes[i - 2] : null);
+    const restNear = [lexes[i - 1], lexes[i - 2], lexes[i + 1]].some((l) => l && S.REST_WORDS.has(l.raw));
+    const num = restNear ? null : (next && !next.used ? next : (prev && !prev.used ? prev : null));
+    if (num) { num.used = true; payments.push({ mode, amount: num.value.toString() }); } else rest = mode;
+  });
+  return { payments, rest };
+}
+
 const command = (intent, extra = {}) => ({
   intent, lines: [], correction: false, addMore: false, payment: null, query: null,
-  removed: [], unresolved: [], lang: "en", barePrice: null, barePriceUnit: null, ...extra,
+  removed: [], unresolved: [], lang: "en", barePrice: null, barePriceUnit: null,
+  payments: [], rest: null, customer: null, amount: null, ...extra,
 });
 
 export function parse(text) {
@@ -441,6 +483,17 @@ export function parse(text) {
     return command("query", { lang, query: { kind: "total", day, item: null } });
   }
 
+  // money a customer brings back: "Ramesh 100 kattadu" / "రమేష్ 200 ఇచ్చాడు"
+  if (hasAny(tokens, S.PAID_WORDS) && numbers.length === 1 && !items.length) {
+    return command("customer_payment", { lang, customer: nameFrom(lexes), amount: numbers[0].value.toString(),
+      payment: payment && payment !== "credit" ? payment : "cash" });
+  }
+  // who owes what: "Ramesh baaki entha", "అప్పులు ఎవరికి", "dues"
+  if (!items.length && !numbers.length && (hasAny(tokens, S.DUE_WORDS)
+      || (payment === "credit" && hasAny(tokens, S.HOW_MUCH_WORDS)))) {
+    return command("query", { lang, query: { kind: "due", customer: nameFrom(lexes) } });
+  }
+
   // "total entha?" / "bill malli cheppu": read the open bill back
   if (!items.length && !numbers.length && !payment && (
     (hasAny(tokens, S.HOW_MUCH_WORDS) && (hasAny(tokens, S.TOTAL_WORDS) || hasAny(tokens, S.BILL_WORDS)))
@@ -455,8 +508,10 @@ export function parse(text) {
   if (hasAny(tokens, S.REMOVE_WORDS) && items.length && !numbers.length) {
     return command("remove", { lang, removed: items });
   }
-  if ((hasAny(tokens, S.CONFIRM_WORDS) || (payment && !items.length)) && !items.length) {
-    return command("confirm", { lang, payment });
+  if ((hasAny(tokens, S.CONFIRM_WORDS) || hasAny(tokens, S.NAME_WORDS) || (payment && !items.length)) && !items.length) {
+    const { payments, rest } = paymentsFrom(lexes);
+    const named = hasAny(tokens, S.NAME_WORDS) || lexes.some((l) => l.raw === "for");
+    return command("confirm", { lang, payment, payments, rest, customer: named ? nameFrom(lexes) : null });
   }
 
   const lines = group(atomsFrom(lexes));

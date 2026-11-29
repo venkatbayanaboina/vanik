@@ -16,6 +16,7 @@ export default {
     "టొమాటోస్",
     "టమాటాలు"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Tomato",
    "key": "tomato",
@@ -39,6 +40,7 @@ export default {
     "ఆనియన్",
     "ఆనియన్స్"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Onion",
    "key": "onion",
@@ -63,6 +65,7 @@ export default {
     "పొటాటో",
     "పొటాటోస్"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Potato",
    "key": "potato",
@@ -80,6 +83,7 @@ export default {
     "వంకాయలు",
     "బ్రింజాల్"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Brinjal",
    "key": "brinjal",
@@ -98,6 +102,7 @@ export default {
     "బెండకాయ",
     "బెండకాయలు"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Lady's finger",
    "key": "okra",
@@ -119,6 +124,7 @@ export default {
     "మిరపకాయ",
     "మిరపకాయలు"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Green chilli",
    "key": "green_chilli",
@@ -132,6 +138,7 @@ export default {
     "క్యారెట్",
     "క్యారెట్లు"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Carrot",
    "key": "carrot",
@@ -144,6 +151,7 @@ export default {
     "బీన్స్",
     "బీన్"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Beans",
    "key": "beans",
@@ -156,6 +164,7 @@ export default {
     "patta gobi",
     "క్యాబేజీ"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Cabbage",
    "key": "cabbage",
@@ -170,6 +179,7 @@ export default {
     "కాలీఫ్లవర్",
     "గోబీ"
    ],
+   "category": "veg",
    "defaultUnit": "piece",
    "english": "Cauliflower",
    "key": "cauliflower",
@@ -183,6 +193,7 @@ export default {
     "బీట్‌రూట్",
     "బీట్రూట్"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Beetroot",
    "key": "beetroot",
@@ -195,6 +206,7 @@ export default {
     "simla mirchi",
     "క్యాప్సికం"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Capsicum",
    "key": "capsicum",
@@ -210,6 +222,7 @@ export default {
     "దోసకాయ",
     "దోసకాయలు"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Cucumber",
    "key": "cucumber",
@@ -224,6 +237,7 @@ export default {
     "సొరకాయ",
     "ఆనపకాయ"
    ],
+   "category": "veg",
    "defaultUnit": "piece",
    "english": "Bottle gourd",
    "key": "bottle_gourd",
@@ -238,6 +252,7 @@ export default {
     "బీరకాయ",
     "బీరకాయలు"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Ridge gourd",
    "key": "ridge_gourd",
@@ -252,6 +267,7 @@ export default {
     "కాకరకాయ",
     "కాకరకాయలు"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Bitter gourd",
    "key": "bitter_gourd",
@@ -268,6 +284,7 @@ export default {
     "మునగకాయలు",
     "ములక్కాడ"
    ],
+   "category": "veg",
    "defaultUnit": "piece",
    "english": "Drumstick",
    "key": "drumstick",
@@ -281,6 +298,7 @@ export default {
     "అరటికాయ",
     "అరటికాయలు"
    ],
+   "category": "veg",
    "defaultUnit": "piece",
    "english": "Raw banana",
    "key": "raw_banana",
@@ -294,6 +312,7 @@ export default {
     "అల్లం",
     "జింజర్"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Ginger",
    "key": "ginger",
@@ -308,6 +327,7 @@ export default {
     "వెల్లుల్లి",
     "గార్లిక్"
    ],
+   "category": "veg",
    "defaultUnit": "kg",
    "english": "Garlic",
    "key": "garlic",
@@ -325,6 +345,7 @@ export default {
     "లెమన్",
     "లెమన్స్"
    ],
+   "category": "veg",
    "defaultUnit": "piece",
    "english": "Lemon",
    "key": "lemon",
@@ -340,6 +361,7 @@ export default {
     "కొత్తిమీర",
     "కొరియాండర్"
    ],
+   "category": "veg",
    "defaultUnit": "bunch",
    "english": "Coriander",
    "key": "coriander",
@@ -353,6 +375,7 @@ export default {
     "karivepaaku",
     "కరివేపాకు"
    ],
+   "category": "veg",
    "defaultUnit": "bunch",
    "english": "Curry leaves",
    "key": "curry_leaves",
@@ -365,6 +388,7 @@ export default {
     "pudeena",
     "పుదీనా"
    ],
+   "category": "veg",
    "defaultUnit": "bunch",
    "english": "Mint",
    "key": "mint",
@@ -378,6 +402,7 @@ export default {
     "palakoora",
     "పాలకూర"
    ],
+   "category": "veg",
    "defaultUnit": "bunch",
    "english": "Spinach",
    "key": "spinach",
@@ -392,6 +417,7 @@ export default {
     "కొబ్బరికాయ",
     "కొబ్బరి"
    ],
+   "category": "veg",
    "defaultUnit": "piece",
    "english": "Coconut",
    "key": "coconut",
@@ -404,10 +430,490 @@ export default {
     "mokkajonna",
     "మొక్కజొన్న"
    ],
+   "category": "veg",
    "defaultUnit": "piece",
    "english": "Sweet corn",
    "key": "sweet_corn",
    "telugu": "మొక్కజొన్న"
+  },
+  {
+   "aliases": [
+    "rice",
+    "biyyam",
+    "biyam",
+    "chawal",
+    "బియ్యం"
+   ],
+   "category": "grocery",
+   "defaultUnit": "kg",
+   "english": "Rice",
+   "key": "rice",
+   "telugu": "బియ్యం"
+  },
+  {
+   "aliases": [
+    "atta",
+    "wheat flour",
+    "godhuma pindi",
+    "గోధుమ పిండి",
+    "ఆటా"
+   ],
+   "category": "grocery",
+   "defaultUnit": "kg",
+   "english": "Wheat flour",
+   "key": "atta",
+   "telugu": "గోధుమ పిండి"
+  },
+  {
+   "aliases": [
+    "maida",
+    "మైదా"
+   ],
+   "category": "grocery",
+   "defaultUnit": "kg",
+   "english": "Maida",
+   "key": "maida",
+   "telugu": "మైదా"
+  },
+  {
+   "aliases": [
+    "rava",
+    "ravva",
+    "sooji",
+    "suji",
+    "రవ్వ",
+    "బొంబాయి రవ్వ"
+   ],
+   "category": "grocery",
+   "defaultUnit": "kg",
+   "english": "Rava",
+   "key": "rava",
+   "telugu": "రవ్వ"
+  },
+  {
+   "aliases": [
+    "besan",
+    "senaga pindi",
+    "shanaga pindi",
+    "శనగ పిండి",
+    "శెనగపిండి"
+   ],
+   "category": "grocery",
+   "defaultUnit": "kg",
+   "english": "Besan",
+   "key": "besan",
+   "telugu": "శనగ పిండి"
+  },
+  {
+   "aliases": [
+    "sugar",
+    "chakkera",
+    "panchadara",
+    "cheeni",
+    "చక్కెర",
+    "పంచదార"
+   ],
+   "category": "grocery",
+   "defaultUnit": "kg",
+   "english": "Sugar",
+   "key": "sugar",
+   "telugu": "చక్కెర"
+  },
+  {
+   "aliases": [
+    "jaggery",
+    "bellam",
+    "gud",
+    "బెల్లం"
+   ],
+   "category": "grocery",
+   "defaultUnit": "kg",
+   "english": "Jaggery",
+   "key": "jaggery",
+   "telugu": "బెల్లం"
+  },
+  {
+   "aliases": [
+    "salt",
+    "uppu",
+    "ఉప్పు"
+   ],
+   "category": "grocery",
+   "defaultUnit": "packet",
+   "english": "Salt",
+   "key": "salt",
+   "telugu": "ఉప్పు"
+  },
+  {
+   "aliases": [
+    "toor dal",
+    "tur dal",
+    "kandi pappu",
+    "కంది పప్పు",
+    "కందిపప్పు"
+   ],
+   "category": "grocery",
+   "defaultUnit": "kg",
+   "english": "Toor dal",
+   "key": "toor_dal",
+   "telugu": "కంది పప్పు"
+  },
+  {
+   "aliases": [
+    "moong dal",
+    "pesara pappu",
+    "పెసర పప్పు",
+    "పెసరపప్పు"
+   ],
+   "category": "grocery",
+   "defaultUnit": "kg",
+   "english": "Moong dal",
+   "key": "moong_dal",
+   "telugu": "పెసర పప్పు"
+  },
+  {
+   "aliases": [
+    "chana dal",
+    "senaga pappu",
+    "శనగ పప్పు",
+    "శనగపప్పు"
+   ],
+   "category": "grocery",
+   "defaultUnit": "kg",
+   "english": "Chana dal",
+   "key": "chana_dal",
+   "telugu": "శనగ పప్పు"
+  },
+  {
+   "aliases": [
+    "urad dal",
+    "minapa pappu",
+    "మినప పప్పు",
+    "మినపప్పు"
+   ],
+   "category": "grocery",
+   "defaultUnit": "kg",
+   "english": "Urad dal",
+   "key": "urad_dal",
+   "telugu": "మినప పప్పు"
+  },
+  {
+   "aliases": [
+    "groundnuts",
+    "groundnut",
+    "peanuts",
+    "palli",
+    "pallilu",
+    "verusenaga",
+    "పల్లీలు",
+    "పల్లి",
+    "వేరుశెనగ"
+   ],
+   "category": "grocery",
+   "defaultUnit": "kg",
+   "english": "Groundnuts",
+   "key": "groundnuts",
+   "telugu": "పల్లీలు"
+  },
+  {
+   "aliases": [
+    "poha",
+    "atukulu",
+    "అటుకులు"
+   ],
+   "category": "grocery",
+   "defaultUnit": "kg",
+   "english": "Poha",
+   "key": "poha",
+   "telugu": "అటుకులు"
+  },
+  {
+   "aliases": [
+    "tamarind",
+    "chintapandu",
+    "imli",
+    "చింతపండు"
+   ],
+   "category": "grocery",
+   "defaultUnit": "kg",
+   "english": "Tamarind",
+   "key": "tamarind",
+   "telugu": "చింతపండు"
+  },
+  {
+   "aliases": [
+    "oil",
+    "cooking oil",
+    "nune",
+    "noone",
+    "sunflower oil",
+    "groundnut oil",
+    "నూనె",
+    "ఆయిల్"
+   ],
+   "category": "grocery",
+   "defaultUnit": "l",
+   "english": "Oil",
+   "key": "oil",
+   "telugu": "నూనె"
+  },
+  {
+   "aliases": [
+    "ghee",
+    "neyyi",
+    "నెయ్యి"
+   ],
+   "category": "grocery",
+   "defaultUnit": "l",
+   "english": "Ghee",
+   "key": "ghee",
+   "telugu": "నెయ్యి"
+  },
+  {
+   "aliases": [
+    "milk",
+    "paalu",
+    "palu",
+    "doodh",
+    "పాలు",
+    "మిల్క్"
+   ],
+   "category": "grocery",
+   "defaultUnit": "packet",
+   "english": "Milk",
+   "key": "milk",
+   "telugu": "పాలు"
+  },
+  {
+   "aliases": [
+    "curd",
+    "perugu",
+    "dahi",
+    "పెరుగు"
+   ],
+   "category": "grocery",
+   "defaultUnit": "packet",
+   "english": "Curd",
+   "key": "curd",
+   "telugu": "పెరుగు"
+  },
+  {
+   "aliases": [
+    "eggs",
+    "egg",
+    "guddu",
+    "guddlu",
+    "gudlu",
+    "kodiguddu",
+    "గుడ్లు",
+    "గుడ్డు",
+    "కోడిగుడ్లు"
+   ],
+   "category": "grocery",
+   "defaultUnit": "piece",
+   "english": "Eggs",
+   "key": "eggs",
+   "telugu": "గుడ్లు"
+  },
+  {
+   "aliases": [
+    "bread",
+    "బ్రెడ్"
+   ],
+   "category": "grocery",
+   "defaultUnit": "packet",
+   "english": "Bread",
+   "key": "bread",
+   "telugu": "బ్రెడ్"
+  },
+  {
+   "aliases": [
+    "biscuits",
+    "biscuit",
+    "biskettu",
+    "బిస్కెట్లు",
+    "బిస్కెట్"
+   ],
+   "category": "grocery",
+   "defaultUnit": "packet",
+   "english": "Biscuits",
+   "key": "biscuits",
+   "telugu": "బిస్కెట్లు"
+  },
+  {
+   "aliases": [
+    "noodles",
+    "maggi",
+    "నూడుల్స్",
+    "మ్యాగీ"
+   ],
+   "category": "grocery",
+   "defaultUnit": "packet",
+   "english": "Noodles",
+   "key": "noodles",
+   "telugu": "నూడుల్స్"
+  },
+  {
+   "aliases": [
+    "tea powder",
+    "tea",
+    "tea podi",
+    "టీ పొడి",
+    "టీ"
+   ],
+   "category": "grocery",
+   "defaultUnit": "packet",
+   "english": "Tea powder",
+   "key": "tea_powder",
+   "telugu": "టీ పొడి"
+  },
+  {
+   "aliases": [
+    "coffee powder",
+    "coffee",
+    "coffee podi",
+    "కాఫీ పొడి",
+    "కాఫీ"
+   ],
+   "category": "grocery",
+   "defaultUnit": "packet",
+   "english": "Coffee powder",
+   "key": "coffee_powder",
+   "telugu": "కాఫీ పొడి"
+  },
+  {
+   "aliases": [
+    "chilli powder",
+    "chili powder",
+    "karam",
+    "kaaram",
+    "కారం"
+   ],
+   "category": "grocery",
+   "defaultUnit": "packet",
+   "english": "Chilli powder",
+   "key": "chilli_powder",
+   "telugu": "కారం"
+  },
+  {
+   "aliases": [
+    "turmeric",
+    "pasupu",
+    "haldi",
+    "పసుపు"
+   ],
+   "category": "grocery",
+   "defaultUnit": "packet",
+   "english": "Turmeric",
+   "key": "turmeric",
+   "telugu": "పసుపు"
+  },
+  {
+   "aliases": [
+    "soap",
+    "soaps",
+    "sabbu",
+    "sabbulu",
+    "సబ్బు",
+    "సబ్బులు"
+   ],
+   "category": "grocery",
+   "defaultUnit": "piece",
+   "english": "Soap",
+   "key": "soap",
+   "telugu": "సబ్బు"
+  },
+  {
+   "aliases": [
+    "detergent",
+    "washing powder",
+    "surf",
+    "సర్ఫ్",
+    "వాషింగ్ పౌడర్"
+   ],
+   "category": "grocery",
+   "defaultUnit": "packet",
+   "english": "Detergent",
+   "key": "detergent",
+   "telugu": "సర్ఫ్"
+  },
+  {
+   "aliases": [
+    "shampoo",
+    "షాంపూ"
+   ],
+   "category": "grocery",
+   "defaultUnit": "packet",
+   "english": "Shampoo",
+   "key": "shampoo",
+   "telugu": "షాంపూ"
+  },
+  {
+   "aliases": [
+    "toothpaste",
+    "paste",
+    "టూత్‌పేస్ట్",
+    "పేస్ట్"
+   ],
+   "category": "grocery",
+   "defaultUnit": "piece",
+   "english": "Toothpaste",
+   "key": "toothpaste",
+   "telugu": "టూత్‌పేస్ట్"
+  },
+  {
+   "aliases": [
+    "matchbox",
+    "match box",
+    "aggipette",
+    "అగ్గిపెట్టె"
+   ],
+   "category": "grocery",
+   "defaultUnit": "piece",
+   "english": "Matchbox",
+   "key": "matchbox",
+   "telugu": "అగ్గిపెట్టె"
+  },
+  {
+   "aliases": [
+    "water bottle",
+    "water",
+    "neellu",
+    "నీళ్ల బాటిల్",
+    "నీళ్లు",
+    "వాటర్ బాటిల్"
+   ],
+   "category": "grocery",
+   "defaultUnit": "piece",
+   "english": "Water bottle",
+   "key": "water_bottle",
+   "telugu": "నీళ్ల బాటిల్"
+  },
+  {
+   "aliases": [
+    "cool drink",
+    "cooldrink",
+    "soft drink",
+    "కూల్ డ్రింక్"
+   ],
+   "category": "grocery",
+   "defaultUnit": "piece",
+   "english": "Cool drink",
+   "key": "cool_drink",
+   "telugu": "కూల్ డ్రింక్"
+  },
+  {
+   "aliases": [
+    "chocolate",
+    "chocolates",
+    "చాక్లెట్",
+    "చాక్లెట్లు"
+   ],
+   "category": "grocery",
+   "defaultUnit": "piece",
+   "english": "Chocolate",
+   "key": "chocolate",
+   "telugu": "చాక్లెట్"
   }
  ],
  "nnaraForms": {
@@ -532,6 +1038,17 @@ export default {
    "చేయి",
    "మార్చు"
   ],
+  "DUE_WORDS": [
+   "appulu",
+   "bakaayi",
+   "due",
+   "dues",
+   "owe",
+   "owes",
+   "pending",
+   "అప్పులు",
+   "బకాయి"
+  ],
   "FILLER_WORDS": [
    "amma garu",
    "and",
@@ -585,6 +1102,37 @@ export default {
    "వంద",
    "వందల",
    "వందలు"
+  ],
+  "NAME_WORDS": [
+   "account",
+   "khata",
+   "naame",
+   "name",
+   "peru",
+   "peru meeda",
+   "perumeeda",
+   "ఖాతా",
+   "పేరు",
+   "పేరు మీద",
+   "పేరుమీద"
+  ],
+  "PAID_WORDS": [
+   "gave",
+   "icchadu",
+   "ichadu",
+   "ichindi",
+   "jama",
+   "kattadu",
+   "kattindi",
+   "paid",
+   "returned",
+   "ఇచ్చాడు",
+   "ఇచ్చారు",
+   "ఇచ్చింది",
+   "కట్టాడు",
+   "కట్టారు",
+   "కట్టింది",
+   "జమ"
   ],
   "PER_WORDS": [
    "/",
@@ -646,6 +1194,18 @@ export default {
    "చదువు",
    "మళ్లీ",
    "మళ్ళీ"
+  ],
+  "REST_WORDS": [
+   "balance",
+   "migata",
+   "migatadi",
+   "migilindi",
+   "remaining",
+   "rest",
+   "మిగతా",
+   "మిగతాది",
+   "మిగిలింది",
+   "మిగిలినది"
   ],
   "RUPEE_WORDS": [
    "rs",
@@ -804,6 +1364,8 @@ export default {
   "యాభై": 50
  },
  "unitWords": {
+  "bottle": "piece",
+  "bottles": "piece",
   "bunch": "bunch",
   "bunches": "bunch",
   "dajanu": "dozen",
@@ -827,12 +1389,32 @@ export default {
   "kilograms": "kg",
   "kilolu": "kg",
   "kilos": "kg",
+  "leetar": "l",
+  "litar": "l",
+  "liter": "l",
+  "liters": "l",
+  "litre": "l",
+  "litres": "l",
+  "ltr": "l",
+  "ltrs": "l",
+  "milliliter": "ml",
+  "millilitre": "ml",
+  "ml": "ml",
   "mukka": "piece",
   "mukkalu": "piece",
+  "pack": "packet",
+  "packet": "packet",
+  "packetlu": "packet",
+  "packets": "packet",
+  "packs": "packet",
+  "paketu": "packet",
   "pc": "piece",
   "pcs": "piece",
   "piece": "piece",
   "pieces": "piece",
+  "pkt": "packet",
+  "ఎం.ఎల్": "ml",
+  "ఎంఎల్": "ml",
   "కట్ట": "bunch",
   "కట్టలు": "bunch",
   "కిలో": "kg",
@@ -846,8 +1428,17 @@ export default {
   "గ్రామ్": "g",
   "గ్రామ్స్": "g",
   "డజను": "dozen",
+  "ప్యాకెట్": "packet",
+  "ప్యాకెట్టు": "packet",
+  "ప్యాకెట్లు": "packet",
+  "బాటిల్": "piece",
+  "బాటిల్స్": "piece",
   "ముక్క": "piece",
-  "ముక్కలు": "piece"
+  "ముక్కలు": "piece",
+  "లీటరు": "l",
+  "లీటర్": "l",
+  "లీటర్లు": "l",
+  "సీసా": "piece"
  },
  "unitsWords": {
   "a": 1,

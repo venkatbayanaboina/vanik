@@ -25,16 +25,21 @@
     <symbol id="i-trash" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.3 10l12.6 2-12.6 2z"/></symbol>
     <symbol id="i-memory" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5m4-1v5l3 2"/></symbol>
+    <symbol id="i-people" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7.5M18.5 21a7 7 0 0 0-3-5.7"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 11v5m0-8.5v.5"/></symbol>
   </svg>
 
   <header class="bar">
     <div class="mark" aria-hidden="true">₹</div>
+    <div class="shop" id="shop-name"></div>
     <div class="net" id="net"><span class="dot"></span><span id="net-label"></span></div>
     <div class="seg" role="group" aria-label="Language">
       <button type="button" data-lang="te" aria-pressed="true">తె</button>
       <button type="button" data-lang="en" aria-pressed="false">EN</button>
     </div>
+    <button type="button" class="icon-btn" id="open-keys" aria-label="Type"><svg><use href="#i-keys"/></svg></button>
     <button type="button" class="icon-btn" id="open-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
   </header>
 
@@ -71,10 +76,21 @@
       <div id="book-body"></div>
     </section>
 
-    <section class="view" id="view-prices" aria-label="Prices">
+    <section class="view" id="view-khata" aria-label="Credit">
       <div class="hero">
-        <div class="eyebrow" data-te="ఈరోజు ధరలు" data-en="Today's prices">ఈరోజు ధరలు</div>
+        <div class="eyebrow" data-te="రావాల్సిన బాకీ" data-en="Credit to collect">రావాల్సిన బాకీ</div>
+        <div class="amount-xl"><span class="cur">₹</span><span id="dues-total">0</span></div>
+        <div class="hero-sub" id="dues-sub"></div>
       </div>
+      <div class="type-row search"><input type="search" id="cust-search" autocomplete="off" aria-label="Search customers" data-ph-te="కస్టమర్ వెతకండి" data-ph-en="Search customers"></div>
+      <div id="khata-body"></div>
+    </section>
+
+    <section class="view" id="view-prices" aria-label="Items">
+      <div class="hero">
+        <div class="eyebrow" data-te="సరుకులు, ధరలు" data-en="Items and prices">సరుకులు, ధరలు</div>
+      </div>
+      <div class="type-row search"><input type="search" id="item-search" autocomplete="off" aria-label="Search items" data-ph-te="సరుకు వెతకండి" data-ph-en="Search items"></div>
       <div class="grid" id="price-grid"></div>
     </section>
   </main>
@@ -82,7 +98,7 @@
   <div class="pay" id="pay" hidden>
     <button type="button" class="cash" data-pay="cash"><svg><use href="#i-cash"/></svg><span data-te="నగదు" data-en="Cash">నగదు</span></button>
     <button type="button" class="upi" data-pay="upi"><svg><use href="#i-upi"/></svg><span>UPI</span></button>
-    <button type="button" class="credit" data-pay="credit"><svg><use href="#i-credit"/></svg><span data-te="అప్పు" data-en="Credit">అప్పు</span></button>
+    <button type="button" class="credit" id="pay-more"><svg><use href="#i-credit"/></svg><span data-te="అప్పు…" data-en="Credit…">అప్పు…</span></button>
     <button type="button" class="clear" id="clear" aria-label="Clear bill"><svg><use href="#i-trash"/></svg></button>
   </div>
 
@@ -90,8 +106,8 @@
     <button type="button" class="tab" data-view="bill" aria-current="page"><svg><use href="#i-bill"/></svg><span data-te="బిల్లు" data-en="Bill">బిల్లు</span></button>
     <button type="button" class="tab" data-view="book"><svg><use href="#i-book"/></svg><span data-te="ఖాతా" data-en="Sales">ఖాతా</span></button>
     <button type="button" class="mic" id="mic" aria-label="Speak" aria-pressed="false"><svg><use href="#i-mic"/></svg></button>
-    <button type="button" class="tab" data-view="prices"><svg><use href="#i-tag"/></svg><span data-te="ధరలు" data-en="Prices">ధరలు</span></button>
-    <button type="button" class="tab" id="open-keys"><svg><use href="#i-keys"/></svg><span data-te="టైప్" data-en="Type">టైప్</span></button>
+    <button type="button" class="tab" data-view="khata"><svg><use href="#i-people"/></svg><span data-te="అప్పులు" data-en="Credit">అప్పులు</span></button>
+    <button type="button" class="tab" data-view="prices"><svg><use href="#i-tag"/></svg><span data-te="సరుకులు" data-en="Items">సరుకులు</span></button>
   </nav>
 
   <div class="toast" id="toast" role="status" aria-live="polite"><svg class="ic"><use href="#i-info"/></svg><span id="toast-text"></span></div>

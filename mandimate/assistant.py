@@ -32,7 +32,16 @@ from mandimate.store import Store
 from mandimate.vocab import ITEMS_BY_KEY
 
 PAYMENT_TE = {"cash": "నగదు", "upi": "యూపీఐ", "credit": "అప్పు"}
-UNIT_TE = {Unit.KG: "కిలో", Unit.G: "గ్రాములు", Unit.PIECE: "", Unit.DOZEN: "డజను", Unit.BUNCH: "కట్టలు"}
+UNIT_TE = {
+    Unit.KG: "కిలో",
+    Unit.G: "గ్రాములు",
+    Unit.PIECE: "",
+    Unit.DOZEN: "డజను",
+    Unit.BUNCH: "కట్టలు",
+    Unit.L: "లీటర్",
+    Unit.ML: "ఎంఎల్",
+    Unit.PACKET: "ప్యాకెట్లు",
+}
 
 
 class Extractor(Protocol):
@@ -105,7 +114,12 @@ def te_rate(rate: Rate) -> str:
         _, base = to_base(rate.per_qty, rate.per_unit)
         per_kg = rate.amount / base
         return f"కిలో {fmt_money(per_kg)} రూపాయలు"
-    unit_word = {Unit.PIECE: "ఒక్కటి", Unit.DOZEN: "డజను", Unit.BUNCH: "కట్ట"}[rate.per_unit]
+    if rate.per_unit in (Unit.L, Unit.ML):
+        _, base = to_base(rate.per_qty, rate.per_unit)
+        return f"లీటర్ {fmt_money(rate.amount / base)} రూపాయలు"
+    unit_word = {Unit.PIECE: "ఒక్కటి", Unit.DOZEN: "డజను", Unit.BUNCH: "కట్ట", Unit.PACKET: "ప్యాకెట్"}[
+        rate.per_unit
+    ]
     if rate.per_qty != 1:
         return f"{fmt_qty(rate.per_qty)} {UNIT_TE[rate.per_unit]} {fmt_money(rate.amount)} రూపాయలు"
     return f"{unit_word} {fmt_money(rate.amount)} రూపాయలు"
@@ -146,7 +160,9 @@ def serialize_bill(bill: Bill) -> dict[str, Any]:
 
 
 def default_basis(unit: Unit) -> Unit:
-    return Unit.KG if unit in (Unit.KG, Unit.G) else unit
+    if unit in (Unit.KG, Unit.G):
+        return Unit.KG
+    return Unit.L if unit is Unit.ML else unit
 
 
 class Assistant:
@@ -448,8 +464,14 @@ class Assistant:
         _, draft = self.store.load_draft(vendor)
         if not draft.lines:
             return Reply("read_bill", "The bill is empty.", "బిల్లు ఖాళీ.", lang)
-        en = [f"{en_name(ln.item)} {describe_qty(ln.qty, ln.unit)} ₹{fmt_money(ln.amount)}." for ln in draft.lines]
-        te = [f"{te_name(ln.item)} {te_qty(ln.qty, ln.unit)} {fmt_money(ln.amount)} రూపాయలు." for ln in draft.lines]
+        en = [
+            f"{en_name(ln.item)} {describe_qty(ln.qty, ln.unit)} ₹{fmt_money(ln.amount)}."
+            for ln in draft.lines
+        ]
+        te = [
+            f"{te_name(ln.item)} {te_qty(ln.qty, ln.unit)} {fmt_money(ln.amount)} రూపాయలు."
+            for ln in draft.lines
+        ]
         en.append(f"Total ₹{fmt_money(draft.payable)}.")
         te.append(f"మొత్తం {fmt_money(draft.payable)} రూపాయలు.")
         return Reply("read_bill", " ".join(en), " ".join(te), lang)
@@ -567,6 +589,10 @@ def sales_summary(store: Store, vendor: str, day: date) -> dict[str, Any]:
             parts.append(f"{fmt_qty(row['count'])} pieces")
         if "bunch" in row:
             parts.append(f"{fmt_qty(row['bunch'])} bunches")
+        if "volume" in row:
+            parts.append(f"{fmt_qty(row['volume'])} L")
+        if "packet" in row:
+            parts.append(f"{fmt_qty(row['packet'])} packets")
         return " + ".join(parts)
 
     return {
