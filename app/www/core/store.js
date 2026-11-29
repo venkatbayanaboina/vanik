@@ -3,7 +3,7 @@
 // local storage. Quantities and money are decimal strings, never floats.
 // "Today" is the calendar day in India (IST, UTC+5:30), as at the stall.
 
-import { Bill, Line, Rate } from "./billing.js";
+import { Bill, Line, Rate, toBase } from "./billing.js";
 import { F, ZERO } from "./frac.js";
 
 const IST_MS = 5.5 * 3600 * 1000;
@@ -110,10 +110,15 @@ export class Store {
       (data.ledger ||= []).push({ at: now.toISOString(), customerId, kind: "credit", amount: credit.toString(), billId: id });
     }
     data.draft = null;
-    // remember what was actually charged
-    for (const line of bill.lines) {
+    // remember what was actually charged; cost and stock from the stock book
+    saved.costs = bill.lines.map((line) => {
       data.prices[line.item] = { rate: line.rate.toJSON(), updatedAt: now.toISOString() };
-    }
+      const [dimension, base] = toBase(line.qty, line.unit);
+      const st = (data.stock ||= {})[line.item];
+      if (!st || st.dimension !== dimension) return null;
+      st.qty = F(st.qty).sub(base).toString();
+      return st.cost != null ? F(st.cost).mul(base).round(2).toString() : null;
+    });
     this._write(vendor, data);
     return this._saved(saved);
   }
@@ -173,6 +178,95 @@ export class Store {
     return out;
   }
 
+  // ------------------------------------------------------------- stock + cost
+
+  /** {item: {qty, dimension, cost (₹ per base unit: kg / L / piece / bunch / packet), low}} */
+  stock(vendor) { return this._read(vendor).stock || {}; }
+
+  /**
+   * Goods coming in. qty/unit as bought; total = what was paid for all of it.
+   * Average cost is kept per base unit (moving average). A supplier on credit
+   * gets the amount on their account.
+   */
+  purchase(vendor, { item, qty, unit, total, supplierId = null, credit = false, mode = "cash" }) {
+    const data = this._read(vendor);
+    const [dimension, base] = toBase(F(qty), unit);
+    const st = ((data.stock ||= {})[item] ||= { qty: "0", dimension, cost: null, low: null });
+    if (st.dimension !== dimension) Object.assign(st, { qty: "0", dimension, cost: null });
+    const have = F(st.qty).gt(0) ? F(st.qty) : ZERO;
+    if (total != null && base.gt(0)) {
+      const unitCost = F(total).div(base);
+      st.cost = (st.cost == null || have.eq(0) ? unitCost : have.mul(F(st.cost)).add(F(total)).div(have.add(base))).round(4).toString();
+    }
+    st.qty = F(st.qty).add(base).toString();
+    const now = this.now();
+    const entry = { id: (data.nextPurchaseId = (data.nextPurchaseId || 0) + 1), at: now.toISOString(), day: istDate(now),
+      item, qty: F(qty).toString(), unit, total: total != null ? F(total).toString() : null,
+      supplierId, paid: credit ? "credit" : mode };
+    (data.purchases ||= []).push(entry);
+    if (supplierId && credit && total != null) {
+      (data.ledger ||= []).push({ at: now.toISOString(), customerId: supplierId, kind: "purchase", amount: F(total).toString(), purchaseId: entry.id });
+    }
+    this._write(vendor, data);
+    return entry;
+  }
+
+  /** Set stock by counting, and/or the cost price per base unit, and/or the low-stock level. */
+  setStock(vendor, item, { qty, unit, cost, low } = {}) {
+    const data = this._read(vendor);
+    const dimension = unit ? toBase(F(1), unit)[0] : data.stock?.[item]?.dimension;
+    if (!dimension) throw new Error("unit needed");
+    const st = ((data.stock ||= {})[item] ||= { qty: "0", dimension, cost: null, low: null });
+    if (qty != null) st.qty = toBase(F(qty), unit)[1].toString();
+    if (cost != null) st.cost = cost === "" ? null : F(cost).div(toBase(F(1), unit)[1]).toString(); // ₹ per base unit
+    if (low != null) st.low = low === "" ? null : toBase(F(low), unit)[1].toString();
+    this._write(vendor, data);
+    return st;
+  }
+
+  purchases(vendor) { return this._read(vendor).purchases || []; }
+
+  // ------------------------------------------------------------- expenses + day close
+
+  addExpense(vendor, { amount, category = "other", note = "", mode = "cash" }) {
+    const data = this._read(vendor);
+    const now = this.now();
+    const e = { id: (data.nextExpenseId = (data.nextExpenseId || 0) + 1), at: now.toISOString(), day: istDate(now),
+      amount: F(amount).toString(), category, note, mode };
+    (data.expenses ||= []).push(e);
+    this._write(vendor, data);
+    return e;
+  }
+
+  expenses(vendor) { return this._read(vendor).expenses || []; }
+
+  deleteExpense(vendor, id) {
+    const data = this._read(vendor);
+    data.expenses = (data.expenses || []).filter((e) => e.id !== id);
+    this._write(vendor, data);
+  }
+
+  /** Money paid to a supplier against what we owe them. */
+  payOut(vendor, supplierId, amount, mode = "cash") {
+    const data = this._read(vendor);
+    const now = this.now();
+    (data.ledger ||= []).push({ at: now.toISOString(), customerId: supplierId, kind: "paid_out", amount: F(amount).toString(), mode });
+    this._write(vendor, data);
+  }
+
+  dayClose(vendor, day) { return (this._read(vendor).dayClose || {})[day] || null; }
+
+  saveDayClose(vendor, day, fields) {
+    const data = this._read(vendor);
+    data.dayClose ||= {};
+    data.dayClose[day] = { ...(data.dayClose[day] || {}), ...fields, at: this.now().toISOString() };
+    this._write(vendor, data);
+    return data.dayClose[day];
+  }
+
+  /** Every saved bill (raw), for reports. */
+  allBills(vendor) { return this._read(vendor).bills.filter((b) => b.status === "CONFIRMED"); }
+
   // ------------------------------------------------------------- customers + credit
 
   customers(vendor) { return Object.values(this._read(vendor).customers || {}); }
@@ -180,7 +274,7 @@ export class Store {
   getCustomer(vendor, id) { return (this._read(vendor).customers || {})[id] || null; }
 
   /** The customer with this name (any case, any spacing), created if new. */
-  customerByName(vendor, name, create = true) {
+  customerByName(vendor, name, create = true, kind = "customer") {
     const clean = String(name || "").normalize("NFC").replace(/\s+/g, " ").trim();
     if (!clean) return null;
     const key = clean.toLowerCase();
@@ -191,7 +285,7 @@ export class Store {
     if (found || !create) return found || null;
     const id = `c${(data.nextCustomerId ||= 1)}`;
     data.nextCustomerId += 1;
-    data.customers[id] = { id, name: clean, phone: "", aliases: [], createdAt: this.now().toISOString() };
+    data.customers[id] = { id, name: clean, phone: "", aliases: [], kind, createdAt: this.now().toISOString() };
     this._write(vendor, data);
     return data.customers[id];
   }
@@ -221,12 +315,12 @@ export class Store {
   /** What the customer still owes: credit given minus payments received. */
   balance(vendor, customerId) {
     return this.ledger(vendor, customerId).reduce(
-      (sum, e) => (e.kind === "credit" ? sum.add(F(e.amount)) : sum.sub(F(e.amount))), ZERO);
+      (sum, e) => (e.kind === "credit" || e.kind === "purchase" ? sum.add(F(e.amount)) : sum.sub(F(e.amount))), ZERO);
   }
 
   /** Everyone who owes something, largest first. */
   dues(vendor) {
-    return this.customers(vendor)
+    return this.customers(vendor).filter((c) => (c.kind || "customer") === "customer")
       .map((c) => ({ customer: c, balance: this.balance(vendor, c.id) }))
       .filter((d) => !d.balance.eq(0))
       .sort((a, b) => b.balance.cmp(a.balance));

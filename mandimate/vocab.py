@@ -791,6 +791,54 @@ ADD_MORE_WORDS = {
     "కలపండి",
     "కలిపి",
 }
+# stock, expenses and analysis (phone app)
+PURCHASE_WORDS = {
+    "vachindi",
+    "vachayi",
+    "vachchindi",
+    "వచ్చింది",
+    "వచ్చాయి",
+    "konnanu",
+    "konna",
+    "కొన్నాను",
+    "bought",
+    "purchased",
+    "purchase",
+    "kharidu",
+}
+SUPPLIER_WORDS = {"nunchi", "nundi", "నుంచి", "నుండి", "from", "daggara", "దగ్గర"}
+EXPENSE_WORDS = {
+    "kharchu",
+    "karchu",
+    "ఖర్చు",
+    "expense",
+    "expenses",
+    "spent",
+    "kattanu",
+    "కట్టాను",
+    "ichanu",
+    "icchanu",
+    "ఇచ్చాను",
+    "pettanu",
+    "పెట్టాను",
+}
+PROFIT_WORDS = {
+    "profit",
+    "profits",
+    "labham",
+    "laabham",
+    "లాభం",
+    "లాభాలు",
+    "margin",
+    "earning",
+    "sampadana",
+    "సంపాదన",
+}
+WEEK_WORDS = {"week", "weekly", "varam", "vaaram", "వారం"}
+MONTH_WORDS = {"month", "monthly", "nela", "నెల"}
+TOP_WORDS = {"most", "top", "best", "ekkuva", "ఎక్కువ", "ఎక్కువగా", "highest"}
+STOCK_WORDS = {"stock", "nilva", "నిల్వ", "స్టాక్", "inventory"}
+
 # extra operations on the open bill (phone app)
 DISCOUNT_WORDS = {
     "discount",

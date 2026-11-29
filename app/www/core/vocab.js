@@ -1080,6 +1080,21 @@ export default {
    "అప్పులు",
    "బకాయి"
   ],
+  "EXPENSE_WORDS": [
+   "expense",
+   "expenses",
+   "icchanu",
+   "ichanu",
+   "karchu",
+   "kattanu",
+   "kharchu",
+   "pettanu",
+   "spent",
+   "ఇచ్చాను",
+   "కట్టాను",
+   "ఖర్చు",
+   "పెట్టాను"
+  ],
   "FILLER_WORDS": [
    "amma garu",
    "and",
@@ -1142,6 +1157,12 @@ export default {
    "ఆఖరి",
    "చివరి",
    "చివరిది"
+  ],
+  "MONTH_WORDS": [
+   "month",
+   "monthly",
+   "nela",
+   "నెల"
   ],
   "NAME_WORDS": [
    "account",
@@ -1214,6 +1235,32 @@ export default {
    "ధర",
    "రేటు",
    "రేట్"
+  ],
+  "PROFIT_WORDS": [
+   "earning",
+   "laabham",
+   "labham",
+   "margin",
+   "profit",
+   "profits",
+   "sampadana",
+   "లాభం",
+   "లాభాలు",
+   "సంపాదన"
+  ],
+  "PURCHASE_WORDS": [
+   "bought",
+   "kharidu",
+   "konna",
+   "konnanu",
+   "purchase",
+   "purchased",
+   "vachayi",
+   "vachchindi",
+   "vachindi",
+   "కొన్నాను",
+   "వచ్చాయి",
+   "వచ్చింది"
   ],
   "QUARTER_WORDS": [
    "paav",
@@ -1343,6 +1390,22 @@ export default {
    "చూపించు",
    "చూపు"
   ],
+  "STOCK_WORDS": [
+   "inventory",
+   "nilva",
+   "stock",
+   "నిల్వ",
+   "స్టాక్"
+  ],
+  "SUPPLIER_WORDS": [
+   "daggara",
+   "from",
+   "nunchi",
+   "nundi",
+   "దగ్గర",
+   "నుంచి",
+   "నుండి"
+  ],
   "THREE_QUARTER_WORDS": [
    "mukkal",
    "muppaavu",
@@ -1362,6 +1425,15 @@ export default {
    "ఈరోజు",
    "టుడే"
   ],
+  "TOP_WORDS": [
+   "best",
+   "ekkuva",
+   "highest",
+   "most",
+   "top",
+   "ఎక్కువ",
+   "ఎక్కువగా"
+  ],
   "TOTAL_WORDS": [
    "altogether",
    "motham",
@@ -1379,6 +1451,13 @@ export default {
    "ముందులా",
    "వెనక్కి",
    "వెనక్కు"
+  ],
+  "WEEK_WORDS": [
+   "vaaram",
+   "varam",
+   "week",
+   "weekly",
+   "వారం"
   ],
   "YESTERDAY_WORDS": [
    "ninna",

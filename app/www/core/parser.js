@@ -99,8 +99,11 @@ export function tokenize(text) {
   return out;
 }
 
+const SET_WORDS = new Set(Object.values(S).flatMap((set) => [...set]));
+
 function splitSuffix(token) {
-  if (!token || known(token)) return [token];
+  // whole words first: "kattanu" (I paid) must not become "katta" (bunch) + "nu"
+  if (!token || known(token) || SET_WORDS.has(token)) return [token];
   const suffixes = TELUGU.test(token) ? TELUGU_SUFFIXES : ROMAN_SUFFIXES;
   for (const suffix of suffixes) {
     if (token.endsWith(suffix) && [...token].length > [...suffix].length + 1) {
@@ -486,6 +489,34 @@ export function parse(text) {
   if (hasAny(tokens, S.CANCEL_WORDS) && !items.length) return command("cancel", { lang });
 
   const asks = hasAny(tokens, S.SALES_WORDS) || (hasAny(tokens, S.SHOW_WORDS) && hasAny(tokens, S.BILL_WORDS));
+
+  // analysis: "ee varam labham entha", "ekkuva ammudupoyindi edi", "biyyam stock entha"
+  const period = hasAny(tokens, S.MONTH_WORDS) ? "month" : hasAny(tokens, S.WEEK_WORDS) ? "week"
+    : hasAny(tokens, S.YESTERDAY_WORDS) ? "yesterday" : "today";
+  if (!numbers.length && !hasAny(tokens, S.PURCHASE_WORDS)) {
+    if (hasAny(tokens, S.PROFIT_WORDS)) return command("analysis", { lang, query: { kind: "profit", period } });
+    if (hasAny(tokens, S.STOCK_WORDS)) return command("analysis", { lang, query: { kind: "stock", period, item: items[0] || null } });
+    if (hasAny(tokens, S.TOP_WORDS) && !items.length) return command("analysis", { lang, query: { kind: "top", period } });
+    if (asks && (period === "week" || period === "month")) return command("analysis", { lang, query: { kind: "sales", period } });
+  }
+
+  // goods coming in: "50 kilo biyyam vachindi, kilo 45, Ravi nunchi, appu"
+  if (hasAny(tokens, S.PURCHASE_WORDS) && items.length && numbers.length) {
+    const lines = group(atomsFrom(lexes));
+    lines.forEach(resolveBares);
+    const at = lexes.findIndex((l) => S.SUPPLIER_WORDS.has(l.raw));
+    const supplier = at > 0 && isNameWord(lexes[at - 1]) ? titleCase(lexes[at - 1].raw) : null;
+    return command("purchase", { lang, lines: lines.filter((l) => l.item), supplier, credit: payment === "credit",
+      payment: payment && payment !== "credit" ? payment : "cash" });
+  }
+
+  // money going out: "current bill 500 kattanu", "అద్దె 2000 ఖర్చు", "Ravi ki 1000 ichanu"
+  if (hasAny(tokens, S.EXPENSE_WORDS) && numbers.length === 1 && !items.length) {
+    const words = lexes.filter((l) => l.kind === "WORD" && !S.EXPENSE_WORDS.has(l.raw) && !has(PAYMENT_WORDS, l.raw)
+      && !S.FILLER_WORDS.has(l.raw) && !["ki", "ku", "కి", "కు"].includes(l.raw)).map((l) => l.raw);
+    return command("expense", { lang, amount: numbers[0].value.toString(), note: words.join(" "),
+      payment: payment === "upi" ? "upi" : "cash" });
+  }
   if (asks && !numbers.length) {
     const day = hasAny(tokens, S.YESTERDAY_WORDS) ? "yesterday" : "today";
     if (hasAny(tokens, S.SHOW_WORDS) && hasAny(tokens, S.BILL_WORDS)) {

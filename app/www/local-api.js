@@ -2,8 +2,9 @@
 // endpoints as the web version; everything runs offline in this file.
 
 import { F } from "./core/frac.js";
-import { Assistant, asDict, salesSummary, serializeBill } from "./core/assistant.js";
-import { BillingError, Rate, Unit, convertible } from "./core/billing.js";
+import { Assistant, EXPENSE_LABEL, asDict, expenseCategory, salesSummary, serializeBill } from "./core/assistant.js";
+import { BillingError, Line, Rate, Unit, convertible, toBase } from "./core/billing.js";
+import { analyse } from "./core/analytics.js";
 import { ITEMS, ITEMS_BY_KEY, nameProblem, normalise, setCustomItems } from "./core/parser.js";
 import { MemoryStorage, Store, addDays, istDate, istTime } from "./core/store.js";
 import { buildMessages, callModel, toCommands } from "./core/llm.js";
@@ -102,11 +103,12 @@ const routes = [
 
 // ---------------------------------------------------------------- customers + history
 
-const customerJson = (c) => ({ id: c.id, name: c.name, phone: c.phone || "",
-  balance: store.balance(VENDOR, c.id).round(2).toString() });
+const customerJson = (c) => ({ id: c.id, name: c.name, phone: c.phone || "", kind: c.kind || "customer",
+  due: c.due || "", balance: store.balance(VENDOR, c.id).round(2).toString() });
 
 routes.push(
-  ["GET", /^\/api\/customers$/, () => store.customers(VENDOR).map(customerJson)
+  ["GET", /^\/api\/customers(?:\?kind=(\w+))?$/, (m) => store.customers(VENDOR)
+    .filter((c) => (c.kind || "customer") === (m[1] || "customer")).map(customerJson)
     .sort((a, b) => Number(b.balance) - Number(a.balance) || a.name.localeCompare(b.name))],
   ["GET", /^\/api\/customers\/(c\d+)$/, (m) => {
     const c = store.getCustomer(VENDOR, m[1]);
@@ -117,7 +119,7 @@ routes.push(
       bills: bills.map((b) => ({ id: b.id, day: b.day, payable: b.bill.payable.toString(), payments: b.payments })) };
   }],
   ["POST", /^\/api\/customers$/, (_, b) => {
-    const c = store.customerByName(VENDOR, b.name);
+    const c = store.customerByName(VENDOR, b.name, true, b.kind === "supplier" ? "supplier" : "customer");
     if (!c) throw new HttpError(422, "name needed");
     if (b.phone != null) store.updateCustomer(VENDOR, c.id, { phone: String(b.phone).trim() });
     return customerJson(store.getCustomer(VENDOR, c.id));
@@ -126,6 +128,7 @@ routes.push(
     const fields = {};
     if (b.name && String(b.name).trim()) fields.name = String(b.name).trim();
     if (b.phone != null) fields.phone = String(b.phone).trim();
+    if (b.due != null) fields.due = String(b.due).trim();
     const c = store.updateCustomer(VENDOR, m[1], fields);
     if (!c) throw new HttpError(404, "no such customer");
     return customerJson(c);
@@ -144,6 +147,57 @@ routes.push(
     return { id: b.id, day: b.day, time: istTime(b.confirmedAt), payments: b.payments,
       customer: b.customerId ? store.getCustomer(VENDOR, b.customerId)?.name || null : null, bill: serializeBill(b.bill) };
   }],
+  ["POST", /^\/api\/customers\/(c\d+)\/payout$/, (m, b) => {
+    if (!store.getCustomer(VENDOR, m[1])) throw new HttpError(404, "no such supplier");
+    const amount = money(b.amount);
+    store.payOut(VENDOR, m[1], amount.toString(), b.mode === "upi" ? "upi" : "cash");
+    return customerJson(store.getCustomer(VENDOR, m[1]));
+  }],
+  ["GET", /^\/api\/analysis\?period=(\w+)$/, (m) => analyse(store, VENDOR, m[1])],
+  ["GET", /^\/api\/bills\?from=([\d-]+)&to=([\d-]+)$/, (m) => store.allBills(VENDOR)
+    .filter((b) => b.day >= m[1] && b.day <= m[2]).reverse().slice(0, 200)
+    .map((b) => ({ id: b.id, day: b.day, time: istTime(new Date(b.confirmedAt)), payable: b.payable, payment_mode: b.paymentMode,
+      customer: b.customerId ? store.getCustomer(VENDOR, b.customerId)?.name || null : null,
+      items: b.lines.map((l) => ITEMS_BY_KEY[l.item] || { english: l.item, telugu: l.item }) }))],
+  ["GET", /^\/api\/stock$/, () => Object.fromEntries(Object.entries(store.stock(VENDOR)).map(([k, st]) => [k, stockJson(st)]))],
+  ["PUT", /^\/api\/stock\/([a-z0-9_]+)$/, (m, b) => {
+    if (!ITEMS_BY_KEY[m[1]]) throw new HttpError(404, "unknown item");
+    const unit = baseUnit(ITEMS_BY_KEY[m[1]].defaultUnit);
+    const clean = (v) => (v == null ? null : String(v).trim() === "" ? "" : money(v, true).toString());
+    try { return stockJson(store.setStock(VENDOR, m[1], { unit, qty: clean(b.qty), cost: clean(b.cost), low: clean(b.low) })); }
+    catch (e) { throw new HttpError(422, e.message); }
+  }],
+  ["POST", /^\/api\/purchases$/, (_, b) => {
+    const item = ITEMS_BY_KEY[b.item];
+    if (!item) throw new HttpError(404, "unknown item");
+    const supplier = b.supplier ? store.customerByName(VENDOR, b.supplier, true, "supplier") : null;
+    store.purchase(VENDOR, { item: b.item, qty: money(b.qty).toString(), unit: baseUnit(item.defaultUnit),
+      total: b.total ? money(b.total, true).toString() : null, supplierId: supplier?.id || null, credit: Boolean(b.credit && supplier) });
+    return stockJson(store.stock(VENDOR)[b.item]);
+  }],
+  ["GET", /^\/api\/expenses\?from=([\d-]+)&to=([\d-]+)$/, (m) => store.expenses(VENDOR)
+    .filter((e) => e.day >= m[1] && e.day <= m[2]).reverse()],
+  ["POST", /^\/api\/expenses$/, (_, b) => store.addExpense(VENDOR, { amount: money(b.amount).toString(),
+    category: EXPENSE_LABEL[b.category] ? b.category : expenseCategory(b.note), note: String(b.note || "").trim().slice(0, 60),
+    mode: b.mode === "upi" ? "upi" : "cash" })],
+  ["DELETE", /^\/api\/expenses\/(\d+)$/, (m) => { store.deleteExpense(VENDOR, Number(m[1])); return { ok: true }; }],
+  ["GET", /^\/api\/dayclose\/([\d-]+)$/, (m) => dayClose(m[1])],
+  ["PUT", /^\/api\/dayclose\/([\d-]+)$/, (m, b) => {
+    const fields = {};
+    if (b.opening != null) fields.opening = money(b.opening, true).toString();
+    if (b.counted != null) fields.counted = money(b.counted, true).toString();
+    store.saveDayClose(VENDOR, m[1], fields);
+    return dayClose(m[1]);
+  }],
+  ["GET", /^\/api\/export\.csv\?from=([\d-]+)&to=([\d-]+)$/, (m) => exportCsv(m[1], m[2])],
+  ["POST", /^\/api\/scan$/, (_, b) => {
+    const key = (store.settings(VENDOR).barcodes || {})[String(b.code || "").trim()];
+    const item = key && ITEMS_BY_KEY[key];
+    if (!item) throw new HttpError(404, "unknown barcode");
+    const cmd = { intent: "order", lang: b.lang || "te", correction: false, addMore: true, reduce: false, unresolved: [], payment: null,
+      lines: [{ item: key, qty: F(1), unit: item.defaultUnit, price: null, priceUnit: null, pricePerQty: F(1), priceIsTotal: false, bares: [], change: "add" }] };
+    return asDict(assistant.run(cmd, `[scan] ${b.code}`, VENDOR, "scan"));
+  }],
   ["GET", /^\/api\/settings$/, () => store.settings(VENDOR)],
   ["PUT", /^\/api\/settings$/, (_, b) => store.saveSettings(VENDOR, b)],
   ["POST", /^\/api\/restore$/, (_, b) => {
@@ -154,6 +208,60 @@ routes.push(
   }],
   ["POST", /^\/api\/erase$/, () => { store.eraseAll(VENDOR); setCustomItems([]); return { ok: true }; }],
 );
+
+// ---------------------------------------------------------------- stock, money, CSV
+
+const BASE_UNIT = { weight: "kg", volume: "l", count: "piece", bunch: "bunch", packet: "packet" };
+const baseUnit = (unit) => BASE_UNIT[toBase(F(1), unit)[0]];
+function money(v, allowZero = false) {
+  let f;
+  try { f = F(String(v).replace(/[₹,\s]/g, "")); } catch { throw new HttpError(422, "invalid number"); }
+  if (f.lt(0) || (!allowZero && f.eq(0))) throw new HttpError(422, "invalid number");
+  return f;
+}
+const stockJson = (st) => ({ qty: F(st.qty).round(3).toString(), unit: BASE_UNIT[st.dimension],
+  cost: st.cost != null ? F(st.cost).round(2).toString() : null, low: st.low != null ? F(st.low).round(3).toString() : null,
+  is_low: st.low != null && F(st.qty).lte(F(st.low)) });
+
+/** Cash that should be in the drawer: opening + cash sales + cash collected - cash paid out. */
+function dayClose(day) {
+  const saved = store.dayClose(VENDOR, day) || {};
+  const istDay = (iso) => istDate(new Date(iso));
+  const cashSales = store.allBills(VENDOR).filter((b) => b.day === day)
+    .flatMap((b) => b.payments || []).filter((p) => p.mode === "cash").reduce((a, p) => a.add(F(p.amount)), F(0));
+  const ledger = store.ledger(VENDOR).filter((e) => istDay(e.at) === day && (e.mode || "cash") === "cash");
+  const collected = ledger.filter((e) => e.kind === "payment").reduce((a, e) => a.add(F(e.amount)), F(0));
+  const paidOut = ledger.filter((e) => e.kind === "paid_out").reduce((a, e) => a.add(F(e.amount)), F(0));
+  const expenses = store.expenses(VENDOR).filter((e) => e.day === day && e.mode === "cash").reduce((a, e) => a.add(F(e.amount)), F(0));
+  const purchases = store.purchases(VENDOR).filter((p) => p.day === day && p.paid === "cash" && p.total)
+    .reduce((a, p) => a.add(F(p.total)), F(0));
+  const opening = F(saved.opening || "0");
+  const expected = opening.add(cashSales).add(collected).sub(expenses).sub(paidOut).sub(purchases);
+  const out = (f) => f.round(2).toString();
+  return { day, opening: out(opening), cash_sales: out(cashSales), collected: out(collected), expenses: out(expenses),
+    paid_out: out(paidOut), purchases: out(purchases), expected: out(expected),
+    counted: saved.counted ?? null, difference: saved.counted != null ? out(F(saved.counted).sub(expected)) : null };
+}
+
+/** Bills, one row per line, for a spreadsheet. */
+function exportCsv(from, to) {
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = [["bill", "date", "time", "customer", "payment", "item", "qty", "unit", "rate", "amount", "cost", "bill_total"].join(",")];
+  for (const b of store.allBills(VENDOR).filter((x) => x.day >= from && x.day <= to)) {
+    const customer = b.customerId ? store.getCustomer(VENDOR, b.customerId)?.name || "" : "";
+    const pay = (b.payments || []).map((p) => `${p.mode} ${p.amount}`).join(" + ");
+    b.lines.forEach((l, i) => {
+      const line = Line.fromJSON(l);
+      rows.push([b.id, b.day, istTime(new Date(b.confirmedAt)), q(customer), q(pay), q(ITEMS_BY_KEY[l.item]?.english || l.item),
+        line.qty.toString(), line.unit, line.rate.amount.toString(), line.amount.toString(), b.costs?.[i] ?? "", b.payable].join(","));
+    });
+  }
+  rows.push("", ["expense_date", "category", "note", "mode", "amount"].join(","));
+  for (const e of store.expenses(VENDOR).filter((x) => x.day >= from && x.day <= to)) {
+    rows.push([e.day, e.category, q(e.note), e.mode, e.amount].join(","));
+  }
+  return { csv: rows.join("\n"), name: `mandimate-${from}-to-${to}.csv` };
+}
 
 // ---------------------------------------------------------------- understanding
 

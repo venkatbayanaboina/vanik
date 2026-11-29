@@ -7,6 +7,7 @@ import { F, Frac } from "./frac.js";
 import { Bill, BillingError, Line, Rate, Unit, convertible, describeQty, fmtMoney, fmtQty, toBase } from "./billing.js";
 import { ITEMS_BY_KEY, parse } from "./parser.js";
 import { addDays, istTime } from "./store.js";
+import { analyse } from "./analytics.js";
 
 const PAYMENT_TE = { cash: "నగదు", upi: "యూపీఐ", credit: "అప్పు" };
 const PAYMENT_EN = { cash: "cash", upi: "UPI", credit: "credit" };
@@ -88,6 +89,19 @@ export function asDict(r) {
   };
 }
 
+const rupee = (s) => (String(s).startsWith("-") ? `−₹${String(s).slice(1)}` : `₹${s}`);
+
+export const EXPENSE_LABEL = {
+  rent: ["Rent", "అద్దె"], electricity: ["Electricity", "కరెంట్"], transport: ["Transport", "రవాణా"],
+  salary: ["Salary", "జీతం"], food: ["Tea/food", "టీ/భోజనం"], stock: ["Stock", "సరుకు"], other: ["Other", "ఇతర"],
+};
+const CATEGORY_WORDS = [
+  ["electricity", /current|karent|electric|power|కరెంట్|కరెంటు/i], ["rent", /\brent\b|adde|addhe|అద్దె/i],
+  ["transport", /transport|auto|lorry|tempo|bus|petrol|diesel|ఆటో|లారీ|పెట్రోల్/i],
+  ["salary", /salary|jeetham|jitham|coolie|kuli|జీతం|కూలీ/i], ["food", /tea|chai|food|bhojanam|టీ|భోజనం/i],
+];
+export const expenseCategory = (note) => (CATEGORY_WORDS.find(([, re]) => re.test(note || "")) || ["other"])[0];
+
 const NAME_NOISE = /\b(peru|meeda|mida|name|save|cheyyi|cheyi|rayi|raayi|garu|anna|amma|on|in|for|the|bill|please|account|khata)\b|పేరు|మీద|సేవ్|చేయి|చెయ్యి|రాయి|రాయండి|గారు|అన్న|ఖాతా|[.,!?]/giu;
 
 /** "రమేష్ పేరు మీద" / "Ramesh garu" -> "రమేష్" / "Ramesh"; "" if it does not look like a name. */
@@ -162,6 +176,95 @@ export class Assistant {
       `${label} తగ్గింపు${pct ? ` (${fmtMoney(draft.discountAmount)} రూపాయలు)` : ""}. మొత్తం ${fmtMoney(draft.payable)} రూపాయలు.`, lang);
   }
 
+  // ------------------------------------------------------------------ stock + money out
+
+  _purchase(vendor, cmd, lang) {
+    const en = [], te = [], notes = [];
+    const supplier = cmd.supplier ? this.store.customerByName(vendor, cmd.supplier, true, "supplier") : null;
+    for (const pl of cmd.lines) {
+      const item = ITEMS_BY_KEY[pl.item];
+      if (!item || pl.qty === null) { notes.push(`${item?.english || pl.item}: how much came in?`); continue; }
+      const unit = pl.unit || item.defaultUnit;
+      let total = null;
+      const rate = this._rateFor({ ...pl, unit });
+      if (rate) {
+        try { total = new Line(pl.item, pl.qty, unit, rate).amount; } catch (e) {
+          if (!(e instanceof BillingError)) throw e;
+          notes.push(`${item.english}: ${e.message}`); continue;
+        }
+      }
+      this.store.purchase(vendor, { item: pl.item, qty: pl.qty, unit, total: total ? total.toString() : null,
+        supplierId: supplier?.id || null, credit: cmd.credit, mode: cmd.payment || "cash" });
+      const st = this.store.stock(vendor)[pl.item];
+      const [dim] = toBase(F(1), unit);
+      const now = `${fmtQty(F(st.qty).round(3))} ${{ weight: "kg", volume: "L", count: "", bunch: "", packet: "" }[dim]}`.trim();
+      en.push(`Stock in: ${item.english} ${describeQty(pl.qty, unit)}${total ? ` for ₹${fmtMoney(total)}` : ""}. Now ${now}.`);
+      te.push(`${item.telugu} ${teQty(pl.qty, unit)} వచ్చింది${total ? `, ${fmtMoney(total)} రూపాయలు` : ""}. ఇప్పుడు నిల్వ ${now}.`);
+      if (!total) notes.push(`${item.english}: say the cost too, to see profit.`);
+    }
+    if (supplier && cmd.credit) {
+      const owe = this.store.balance(vendor, supplier.id);
+      en.push(`You owe ${supplier.name} ₹${fmtMoney(owe)}.`);
+      te.push(`${supplier.name} కి ${fmtMoney(owe)} రూపాయలు బాకీ.`);
+    }
+    if (!en.length) return reply("purchase", notes.join(" ") || "Which item came in?", "ఏ సరుకు వచ్చింది, ఎంత?", lang, { ok: false });
+    return reply("purchase", en.join(" "), te.join(" "), lang, { notes });
+  }
+
+  _expense(vendor, cmd, lang) {
+    const amount = F(cmd.amount);
+    const note = String(cmd.note || "").trim();
+    // paying a supplier we owe: "Ravi ki 1000 ichanu"
+    const supplier = note ? this.store.customers(vendor).find((c) => c.kind === "supplier"
+      && note.toLowerCase().split(" ").includes(c.name.toLowerCase())) : null;
+    if (supplier) {
+      this.store.payOut(vendor, supplier.id, amount.toString(), cmd.payment || "cash");
+      const owe = this.store.balance(vendor, supplier.id);
+      return reply("expense", `Paid ${supplier.name} ₹${fmtMoney(amount)}. Still owe ₹${fmtMoney(owe)}.`,
+        `${supplier.name} కి ${fmtMoney(amount)} ఇచ్చారు. ఇంకా బాకీ ${fmtMoney(owe)} రూపాయలు.`, lang);
+    }
+    const category = cmd.category || expenseCategory(note);
+    this.store.addExpense(vendor, { amount: amount.toString(), category, note, mode: cmd.payment || "cash" });
+    const [ce, ct] = EXPENSE_LABEL[category] || EXPENSE_LABEL.other;
+    return reply("expense", `Expense noted: ${ce}${note && ce.toLowerCase() !== note.toLowerCase() ? ` (${note})` : ""} ₹${fmtMoney(amount)}.`,
+      `ఖర్చు రాశాను: ${ct} ${fmtMoney(amount)} రూపాయలు.`, lang);
+  }
+
+  _analysis(vendor, q, lang) {
+    const a = analyse(this.store, vendor, q.period || "today");
+    const P = { today: ["Today", "ఈరోజు"], yesterday: ["Yesterday", "నిన్న"], week: ["This week", "ఈ వారం"], month: ["This month", "ఈ నెల"] }[a.period] || ["", ""];
+    const change = (v, en) => (v == null ? "" : en ? ` (${v >= 0 ? "+" : ""}${v}% vs before)` : ` (ముందుతో ${v >= 0 ? "+" : ""}${v}%)`);
+    if (q.kind === "stock") {
+      const stock = this.store.stock(vendor);
+      if (q.item) {
+        const st = stock[q.item];
+        if (!st) return reply("analysis", `No stock recorded for ${enName(q.item)}.`, `${teName(q.item)} నిల్వ రాయలేదు.`, lang, { ok: false });
+        const u = { weight: "kg", volume: "L", count: "pcs", bunch: "bunches", packet: "packets" }[st.dimension];
+        return reply("analysis", `${enName(q.item)} stock: ${fmtQty(F(st.qty).round(3))} ${u}.`, `${teName(q.item)} నిల్వ: ${fmtQty(F(st.qty).round(3))} ${u}.`, lang, { query: { kind: "stock" } });
+      }
+      if (!a.low_stock.length) return reply("analysis", "No item is low on stock.", "ఏ సరుకూ తక్కువ లేదు.", lang, { query: { kind: "stock" } });
+      return reply("analysis", `Low stock: ${a.low_stock.map((i) => `${i.english} ${i.qty_label}`).join(", ")}.`,
+        `తక్కువ నిల్వ: ${a.low_stock.map((i) => `${i.telugu} ${i.qty_label}`).join(", ")}.`, lang, { query: { kind: "stock" } });
+    }
+    if (!a.bills) return reply("analysis", `${P[0]}: no sales yet.`, `${P[1]} అమ్మకాలు లేవు.`, lang, { query: { kind: q.kind, period: a.period } });
+    if (q.kind === "top") {
+      const top = a.top_items.slice(0, 3);
+      return reply("analysis", `${P[0]} best sellers: ${top.map((i) => `${i.english} ₹${i.revenue} (${i.qty_label})`).join(", ")}.`,
+        `${P[1]} ఎక్కువ అమ్మినవి: ${top.map((i) => `${i.telugu} ${i.revenue} రూపాయలు`).join(", ")}.`, lang, { query: { kind: "top", period: a.period } });
+    }
+    if (q.kind === "profit") {
+      const partial = a.cost_coverage < 100;
+      return reply("analysis",
+        `${P[0]}: sales ₹${a.revenue}, profit ₹${a.profit}${change(a.change.profit, true)}, expenses ₹${a.expenses}, net ${rupee(a.net_profit)}.`
+          + (partial ? ` Profit counts items with a cost price (${a.cost_coverage}% of sales).` : ""),
+        `${P[1]}: అమ్మకాలు ${a.revenue}, లాభం ${a.profit}${change(a.change.profit, false)}, ఖర్చులు ${a.expenses}, నికర ${a.net_profit.startsWith("-") ? "నష్టం" : "లాభం"} ${a.net_profit.replace("-", "")} రూపాయలు.`
+          + (partial ? ` కొన్ని సరుకులకు కొన్న ధర లేదు.` : ""),
+        lang, { query: { kind: "profit", period: a.period } });
+    }
+    return reply("analysis", `${P[0]}: ${plural(a.bills, "bill")}, sales ₹${a.revenue}${change(a.change.revenue, true)}, average bill ₹${a.avg_bill}.`,
+      `${P[1]}: ${teBills(a.bills)}, అమ్మకాలు ${a.revenue} రూపాయలు${change(a.change.revenue, false)}.`, lang, { query: { kind: "sales", period: a.period } });
+  }
+
   _priceQuery(vendor, item, lang) {
     const onBill = this.store.loadDraft(vendor).find(item);
     const p = onBill ? { rate: onBill.rate } : this.store.getPrice(vendor, item);
@@ -179,6 +282,9 @@ export class Assistant {
   _dispatch(cmd, vendor) {
     const lang = cmd.lang;
     if (cmd.intent === "undo") return this._undo(vendor, lang);
+    if (cmd.intent === "purchase") return this._purchase(vendor, cmd, lang);
+    if (cmd.intent === "expense") return this._expense(vendor, cmd, lang);
+    if (cmd.intent === "analysis") return this._analysis(vendor, cmd.query, lang);
     if (cmd.intent === "discount") return this._discount(vendor, cmd.discount, lang);
     if (cmd.intent === "price_query") return this._priceQuery(vendor, cmd.item, lang);
     if (cmd.intent === "remove_last") return this._removeLast(vendor, lang);

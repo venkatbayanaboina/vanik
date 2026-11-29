@@ -49,6 +49,13 @@ Actions (use only these):
 {"op":"discount","kind":"amount|percent","value":"<number>"|null}   discount on the whole bill; value null removes it
 {"op":"undo"}                                  undo the last change ("venakki", "undo", "ముందులా")
 {"op":"price_query","item":"<key>"}            "tomato rate entha?": tell the price
+{"op":"purchase","item":"<key>"|null,"name":"<if not in catalog>","qty":"<n>","unit":"<unit>","rate":"<cost per unit>"|null,
+ "total_price":"<cost of all>"|null,"supplier":"<name>"|null,"credit":true|false}   goods COMING IN to the shop (stock), e.g.
+   "50 kilo biyyam vachindi kilo 45 Ravi nunchi appu". Never a sale.
+{"op":"expense","amount":"<n>","category":"rent|electricity|transport|salary|food|stock|other","note":"<words>","mode":"cash|upi"}
+   money the SHOPKEEPER paid out ("current bill 500 kattanu", "adde 3000"). Paying a supplier: note = supplier name.
+{"op":"analysis","kind":"profit|top|stock|sales","period":"today|yesterday|week|month","item":"<key>"|null}
+   questions about the business: profit, best sellers, stock left, sales of a week/month.
 {"op":"clear_bill"}                            cancel / clear the whole bill
 {"op":"save_bill","customer":"<name>"|null,"payments":[{"mode":"cash|upi|credit","amount":"<number>"}],"rest":"cash|upi|credit"|null}
    - payments = parts said WITH an amount. rest = how the remaining (or whole) amount is paid.
@@ -226,6 +233,30 @@ export function toCommands(json, text) {
       const value = num(a.value);
       if (value === undefined || (value && !ok(value))) return null;
       commands.push(base("discount", { discount: value ? { kind: a.kind === "percent" ? "percent" : "amount", value: value.toString() } : null }));
+    } else if (a.op === "purchase") {
+      const qty = num(a.qty), rate = num(a.rate), total = num(a.total_price);
+      if ([qty, rate, total].includes(undefined) || !qty || ![qty, rate, total].every(ok)) return null;
+      let key = a.item && ITEMS_BY_KEY[a.item] ? a.item : null;
+      const unit = UNITS.includes(a.unit) ? a.unit : null;
+      if (!key) {
+        const name = String(a.name || "").trim();
+        if (!name || name.length > 40) return null;
+        key = `new:${name}`;
+        newItems.push({ key, name, unit: unit || Unit.PIECE });
+      }
+      commands.push(base("purchase", { lines: [{ item: key, qty, unit, price: total ?? rate, priceUnit: total ? null : unit,
+        pricePerQty: F(1), priceIsTotal: Boolean(total), bares: [] }], supplier: a.supplier ? String(a.supplier).trim().slice(0, 40) : null,
+        credit: Boolean(a.credit), payment: "cash" }));
+    } else if (a.op === "expense") {
+      const amount = num(a.amount);
+      if (!amount || !ok(amount)) return null;
+      commands.push(base("expense", { amount: amount.toString(), note: String(a.note || "").slice(0, 60),
+        category: ["rent", "electricity", "transport", "salary", "food", "stock", "other"].includes(a.category) ? a.category : null,
+        payment: a.mode === "upi" ? "upi" : "cash" }));
+    } else if (a.op === "analysis") {
+      if (!["profit", "top", "stock", "sales"].includes(a.kind)) return null;
+      commands.push(base("analysis", { query: { kind: a.kind, period: ["today", "yesterday", "week", "month"].includes(a.period) ? a.period : "today",
+        item: ITEMS_BY_KEY[a.item] ? a.item : null } }));
     } else if (a.op === "price_query") {
       if (!ITEMS_BY_KEY[a.item]) return null;
       commands.push(base("price_query", { item: a.item }));

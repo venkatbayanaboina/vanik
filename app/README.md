@@ -42,6 +42,54 @@ Under what you said, a chip shows who understood it: **✦ Sarvam AI** (any phra
 key rejected…). Tap the mic to talk; it stops when you stop. In a crowd, **press and hold** the mic: it
 listens only while your finger is down.
 
+## Running the shop
+
+| Where | What |
+|---|---|
+| **Reports** tab | Today / 7 days / this month: sales, **profit**, **net profit after expenses**, bills, average bill, each compared with the period before; sales by day (or by hour today), best day and busiest hour; cash/UPI/credit split; **best sellers** and **most profitable** items with margin; top customers; low stock and items not selling; expenses; every bill. Tap a column for its numbers, or "Show as table". |
+| Reports → **+ Expense** | rent, electricity, transport, salary, tea/food… (or say "current bill 500 kattanu") |
+| Reports → **Day close** | opening cash + cash sales + credit collected − cash expenses − stock bought − paid to suppliers = what should be in the drawer; enter the counted cash to see short/extra |
+| Reports → **Export CSV** | every bill line (with cost) and expense for the period, for Excel or an accountant |
+| **Items** → an item | selling price, **stock**, **cost price**, low-stock alert, "+ Stock came in" (with supplier, on credit), GST rate, barcode |
+| **Credit** tab | Customers (what they owe you, due dates, reminders, statements) and **Suppliers** (what you owe them, payments) |
+| **UPI** button | with your UPI ID in Settings: a QR with the exact bill amount; tap "Received · Save" once your UPI app shows the money. The app cannot see the payment itself. |
+| Bill → **Share bill image** | a clean bill picture (with GST lines if on, and a UPI QR for any amount due) for WhatsApp |
+| Settings | UPI ID, GST (prices include GST; rate per item), app lock PIN, hands-free mode |
+
+By voice too: "50 kilo biyyam vachindi kilo 45 Ravi nunchi appu" (stock in, on credit),
+"Ravi ki 1000 ichanu" (paid the supplier), "ee varam labham entha" (profit this week),
+"ekkuva ammudupoyindi edi" (best sellers), "biyyam stock entha", "ee nela entha ammanu".
+
+**Profit** uses each item's average cost (from stock bought, or the cost price you set).
+Items without a cost price are left out of profit, and the screen says what share of sales
+was costed.
+
+## Play Store build
+
+1. Make your own signing key once and keep it safe (losing it means you can't update the app):
+
+```bash
+keytool -genkeypair -v -keystore mandimate-release.jks -alias mandimate -keyalg RSA -keysize 2048 -validity 10000
+```
+
+2. Create `android/keystore.properties` (it is git-ignored):
+
+```
+storeFile=/full/path/to/mandimate-release.jks
+storePassword=your-store-password
+keyAlias=mandimate
+keyPassword=your-key-password
+```
+
+3. Build the bundle for the Play Console:
+
+```bash
+npx cap sync android && cd android && ./gradlew bundleRelease
+```
+
+The Play Store also needs a public privacy-policy page; the in-app statement (Settings →
+Privacy) is a starting point.
+
 ## How it works
 
 ```
