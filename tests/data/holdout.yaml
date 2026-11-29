@@ -1,0 +1,102 @@
+# Held-out phrasings: written AFTER the parser, and never used to tune it.
+# Results are reported as they are (eval/report.md), failures included. When a
+# failure is fixed, move the case into commands.yaml and write new held-out
+# cases, ideally from real vendor recordings.
+
+- id: h01
+  category: holdout
+  say: tomatoes two kg forty rupees
+  expect: {lines: [[tomato, "2", kg, "80"]]}
+- id: h02
+  category: holdout
+  say: give 3 kilo onion, rate 32
+  expect: {lines: [[onion, "3", kg, "96"]]}
+- id: h03
+  category: holdout
+  say: kilo tomato 40 rupees, 2 kilo
+  expect: {lines: [[tomato, "2", kg, "80"]]}
+- id: h04
+  category: holdout
+  say: 500 gm carrot, 60 per kg
+  expect: {lines: [[carrot, "500", g, "30"]]}
+- id: h05
+  category: holdout
+  say: ara kilo pachimirchi, 60
+  expect: {lines: [[green_chilli, "0.5", kg, "30"]]}
+- id: h06
+  category: holdout
+  say: beans pavu, kilo 120
+  expect: {lines: [[beans, "0.25", kg, "30"]]}
+- id: h07
+  category: holdout
+  say: 2 1/2 kilo potato @ 28
+  expect: {lines: [[potato, "2.5", kg, "70"]]}
+- id: h08
+  category: holdout
+  say: cauliflower okati 30
+  expect: {lines: [[cauliflower, "1", piece, "30"]]}
+- id: h09
+  category: holdout
+  say: కొత్తిమీర ఒక కట్ట పది రూపాయలు
+  expect: {lines: [[coriander, "1", bunch, "10"]]}
+- id: h10
+  category: holdout
+  say: బెండకాయ అర కిలో అరవై
+  expect: {lines: [[okra, "0.5", kg, "30"]]}
+- id: h11
+  category: holdout
+  say: ఉల్లిపాయలు మూడు కిలోలు కిలో ఇరవై ఎనిమిది
+  expect: {lines: [[onion, "3", kg, "84"]]}
+- id: h12
+  category: holdout
+  say: tomato 1.5, onion 2, rate tomato 40 onion 30
+  expect: {lines: [[tomato, "1.5", kg, "60"], [onion, "2", kg, "60"]]}
+- id: h13
+  category: holdout
+  say: nimmakayalu padi, okkokati 3 rupayalu
+  expect: {lines: [[lemon, "10", piece, "30"]]}
+- id: h14
+  category: holdout
+  say: drumsticks 4, 10 rupees each
+  expect: {lines: [[drumstick, "4", piece, "40"]]}
+- id: h16
+  category: holdout
+  say: tomato two and half kilo 36
+  expect: {lines: [[tomato, "2.5", kg, "90"]]}
+- id: h17
+  category: holdout
+  say: aidu kilolu bangaladumpa, kilo iravai aidu
+  expect: {lines: [[potato, "5", kg, "125"]]}
+- id: h18
+  category: holdout
+  say: onions 2 kgs Rs.35
+  expect: {lines: [[onion, "2", kg, "70"]]}
+- id: h19
+  category: holdout
+  setup: [tomato 2 kilo 40]
+  say: no no, tomato only one kilo
+  expect: {lines: [[tomato, "1", kg, "40"]]}
+- id: h20
+  category: holdout
+  setup: [tomato 2 kilo 40]
+  say: tomato ధర 35 చెయ్యి
+  expect: {lines: [[tomato, "2", kg, "70"]]}
+- id: h21
+  category: holdout
+  setup: [tomato 2 kilo 40, confirm]
+  say: what is today's collection
+  expect: {intent: query, query: {total: "80"}}
+- id: h22
+  category: holdout
+  setup: [tomato 2 kilo 40, confirm]
+  say: ivala tomato enni kilolu ammanu
+  expect: {intent: query, query: {item: [tomato, "2 kg", "80"]}}
+- id: h23
+  category: holdout
+  setup: [onion 1 kg 30]
+  say: add one more kilo onion
+  expect: {lines: [[onion, "2", kg, "60"]]}
+- id: h24
+  category: holdout
+  say: half kg tomato and half kg onion both 40
+  expect: {lines: [[tomato, "0.5", kg, "20"], [onion, "0.5", kg, "20"]]}

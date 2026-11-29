@@ -1,0 +1,482 @@
+# Realistic billing commands with hand-computed expected bills.
+#
+# Each case starts from an empty notebook. `setup` utterances run first, then
+# `say`; `expect` describes the reply and the open bill afterwards.
+#   lines: [item, qty, unit, amount]   (the whole open bill, in order)
+#   total: exact sum of lines;  payable: rounded to the rupee
+# These are TRANSCRIPTS: they measure understanding + billing, not speech
+# recognition. Audio evaluation is described in docs/evaluation.md.
+
+- id: simple-1
+  category: simple_weight
+  say: tomato 1 kg 40
+  expect: {intent: order, lines: [[tomato, "1", kg, "40"]], payable: "40"}
+
+- id: simple-2
+  category: simple_weight
+  say: 2 kilos onions at 35 rupees
+  expect: {intent: order, lines: [[onion, "2", kg, "70"]], payable: "70"}
+
+- id: simple-3
+  category: simple_weight
+  say: potato 5 kilo 30
+  expect: {intent: order, lines: [[potato, "5", kg, "150"]], payable: "150"}
+
+- id: simple-4
+  category: simple_weight
+  say: brinjal 1 kilo, kilo 60
+  expect: {intent: order, lines: [[brinjal, "1", kg, "60"]], payable: "60"}
+
+- id: simple-5
+  category: simple_weight
+  say: one kilo carrot 50 rupees per kilo
+  expect: {intent: order, lines: [[carrot, "1", kg, "50"]], payable: "50"}
+
+- id: grams-1
+  category: grams
+  say: 500 grams tomato 40
+  expect: {intent: order, lines: [[tomato, "500", g, "20"]], payable: "20"}
+
+- id: grams-2
+  category: grams
+  say: 250 grams beans 80 per kilo
+  expect: {intent: order, lines: [[beans, "250", g, "20"]], payable: "20"}
+
+- id: grams-3
+  category: grams
+  say: ginger 100 grams 200 rupees per kilo
+  expect: {intent: order, lines: [[ginger, "100", g, "20"]], payable: "20"}
+
+- id: grams-4
+  category: grams
+  say: 750 g okra 60
+  expect: {intent: order, lines: [[okra, "750", g, "45"]], payable: "45"}
+
+- id: grams-5
+  category: grams
+  say: two fifty grams green chilli 80
+  expect: {intent: order, lines: [[green_chilli, "250", g, "20"]], payable: "20"}
+
+- id: decimal-1
+  category: decimal
+  say: 1.5 kg tomato 40
+  expect: {intent: order, lines: [[tomato, "1.5", kg, "60"]], payable: "60"}
+
+- id: decimal-2
+  category: decimal
+  say: 1.25 kg onion 36
+  expect: {intent: order, lines: [[onion, "1.25", kg, "45"]], payable: "45"}
+
+- id: decimal-3
+  category: decimal
+  say: one and a half kilos potatoes at 30 rupees
+  expect: {intent: order, lines: [[potato, "1.5", kg, "45"]], payable: "45"}
+
+- id: decimal-4
+  category: decimal
+  say: half kilo brinjal 50
+  expect: {intent: order, lines: [[brinjal, "0.5", kg, "25"]], payable: "25"}
+
+- id: decimal-5
+  category: decimal
+  say: quarter kilo garlic 240
+  expect: {intent: order, lines: [[garlic, "0.25", kg, "60"]], payable: "60"}
+
+- id: decimal-6
+  category: decimal
+  say: three quarters kilo beans 60
+  expect: {intent: order, lines: [[beans, "0.75", kg, "45"]], payable: "45"}
+
+- id: decimal-7
+  category: decimal
+  say: 1½ kg tomato ₹40/kg
+  expect: {intent: order, lines: [[tomato, "1.5", kg, "60"]], payable: "60"}
+
+- id: decimal-8
+  category: decimal
+  say: 1 1/2 kg onion 30
+  expect: {intent: order, lines: [[onion, "1.5", kg, "45"]], payable: "45"}
+
+- id: rounding-1
+  category: decimal
+  say: 1.25 kg tomato 33
+  expect: {intent: order, lines: [[tomato, "1.25", kg, "41.25"]], total: "41.25", payable: "41"}
+
+- id: rounding-2
+  category: decimal
+  say: 1.75 kg potato 25
+  expect: {intent: order, lines: [[potato, "1.75", kg, "43.75"]], total: "43.75", payable: "44"}
+
+- id: multi-plan-table
+  category: multi_item
+  say: One and a half kilos of tomatoes at 40 rupees, two kilos of onions at 35 rupees, and half a kilo of potatoes at 30 rupees
+  expect:
+    intent: order
+    lines: [[tomato, "1.5", kg, "60"], [onion, "2", kg, "70"], [potato, "0.5", kg, "15"]]
+    payable: "145"
+
+- id: multi-demo-en
+  category: multi_item
+  say: Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees.
+  expect:
+    intent: order
+    lines: [[tomato, "2", kg, "80"], [onion, "1", kg, "35"], [potato, "0.5", kg, "15"]]
+    payable: "130"
+
+- id: multi-3
+  category: multi_item
+  say: tomato 2 kg 40, onion 1 kg 35, carrot half kg 60
+  expect:
+    intent: order
+    lines: [[tomato, "2", kg, "80"], [onion, "1", kg, "35"], [carrot, "0.5", kg, "30"]]
+    payable: "145"
+
+- id: te-roman-1
+  category: telugu_roman
+  say: tomato rendu kilo, kilo nalabhai
+  expect: {intent: order, lines: [[tomato, "2", kg, "80"]], payable: "80", lang: te}
+
+- id: te-roman-2
+  category: telugu_roman
+  say: ullipaya oka kilo muppai aidu
+  expect: {intent: order, lines: [[onion, "1", kg, "35"]], payable: "35", lang: te}
+
+- id: te-roman-3
+  category: telugu_roman
+  say: bangaladumpa ara kilo muppai
+  expect: {intent: order, lines: [[potato, "0.5", kg, "15"]], payable: "15"}
+
+- id: te-roman-4
+  category: telugu_roman
+  say: tomato okatinnara kilo, kilo nalabhai
+  expect: {intent: order, lines: [[tomato, "1.5", kg, "60"]], payable: "60"}
+
+- id: te-roman-5
+  category: telugu_roman
+  say: vankaya rendunnara kilo, kilo iravai
+  expect: {intent: order, lines: [[brinjal, "2.5", kg, "50"]], payable: "50"}
+
+- id: te-roman-6
+  category: telugu_roman
+  say: allam pavu kilo, kilo rendu vandala
+  expect: {intent: order, lines: [[ginger, "0.25", kg, "50"]], payable: "50"}
+
+- id: te-roman-7
+  category: telugu_roman
+  say: bendakaya mukkal kilo yabhai
+  expect: {intent: order, lines: [[okra, "0.75", kg, "37.5"]], total: "37.5", payable: "38"}
+
+- id: te-roman-8
+  category: telugu_roman
+  say: tomato rendu kilo nalabhai rupayalu
+  expect: {intent: order, lines: [[tomato, "2", kg, "80"]], payable: "80"}
+
+- id: te-roman-demo
+  category: telugu_roman
+  say: tomato rendu kilo, kilo nalabhai, ullipaya oka kilo muppai aidu, bangaladumpa ara kilo muppai
+  expect:
+    intent: order
+    lines: [[tomato, "2", kg, "80"], [onion, "1", kg, "35"], [potato, "0.5", kg, "15"]]
+    payable: "130"
+
+- id: te-roman-9
+  category: telugu_roman
+  say: pachi mirchi pavu kilo, kilo enabhai
+  expect: {intent: order, lines: [[green_chilli, "0.25", kg, "20"]], payable: "20"}
+
+- id: te-script-1
+  category: telugu_script
+  say: టమాట రెండు కిలోలు కిలోకి 40 రూపాయలు
+  expect: {intent: order, lines: [[tomato, "2", kg, "80"]], payable: "80", lang: te}
+
+- id: te-script-2
+  category: telugu_script
+  say: ఉల్లిపాయలు ఒక కిలో 35 రూపాయలు
+  expect: {intent: order, lines: [[onion, "1", kg, "35"]], payable: "35"}
+
+- id: te-script-3
+  category: telugu_script
+  say: బంగాళదుంప అర కిలో 30
+  expect: {intent: order, lines: [[potato, "0.5", kg, "15"]], payable: "15"}
+
+- id: te-script-4
+  category: telugu_script
+  say: టమాట ఒకటిన్నర కిలో, కిలో నలభై
+  expect: {intent: order, lines: [[tomato, "1.5", kg, "60"]], payable: "60"}
+
+- id: te-script-5
+  category: telugu_script
+  say: వంకాయ రెండు కిలోలు కిలో ముప్పై
+  expect: {intent: order, lines: [[brinjal, "2", kg, "60"]], payable: "60"}
+
+- id: te-script-6
+  category: telugu_script
+  say: అల్లం పావు కిలో, కిలో వంద
+  expect: {intent: order, lines: [[ginger, "0.25", kg, "25"]], payable: "25"}
+
+- id: te-script-demo
+  category: telugu_script
+  say: టమాట రెండు కిలోలు కిలో 40, ఉల్లిపాయ ఒక కిలో 35, బంగాళదుంప అర కిలో 30
+  expect:
+    intent: order
+    lines: [[tomato, "2", kg, "80"], [onion, "1", kg, "35"], [potato, "0.5", kg, "15"]]
+    payable: "130"
+
+- id: mixed-1
+  category: code_mixed
+  say: టమాట 2 kg, kilo 40
+  expect: {intent: order, lines: [[tomato, "2", kg, "80"]], payable: "80"}
+
+- id: mixed-2
+  category: code_mixed
+  say: onion రెండు కిలోలు 30 rupees
+  expect: {intent: order, lines: [[onion, "2", kg, "60"]], payable: "60"}
+
+- id: mixed-3
+  category: code_mixed
+  say: tomato two kilo, kilo ki nalabhai
+  expect: {intent: order, lines: [[tomato, "2", kg, "80"]], payable: "80"}
+
+- id: count-1
+  category: counted
+  say: kothimeera rendu kattalu 10 rupees
+  expect: {intent: order, lines: [[coriander, "2", bunch, "20"]], payable: "20"}
+
+- id: count-2
+  category: counted
+  say: 5 lemons at 5 rupees each
+  expect: {intent: order, lines: [[lemon, "5", piece, "25"]], payable: "25"}
+
+- id: count-3
+  category: counted
+  say: half dozen lemons, 48 rupees per dozen
+  expect: {intent: order, lines: [[lemon, "0.5", dozen, "24"]], payable: "24"}
+
+- id: count-4
+  category: counted
+  say: coconut 2 pieces 35
+  expect: {intent: order, lines: [[coconut, "2", piece, "70"]], payable: "70"}
+
+- id: count-5
+  category: counted
+  say: curry leaves 1 bunch 10
+  expect: {intent: order, lines: [[curry_leaves, "1", bunch, "10"]], payable: "10"}
+
+- id: count-6
+  category: counted
+  say: కొత్తిమీర 3 కట్టలు 10 రూపాయలు
+  expect: {intent: order, lines: [[coriander, "3", bunch, "30"]], payable: "30"}
+
+- id: correct-qty-en
+  category: correction
+  setup: ["Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."]
+  say: Change tomatoes to one and a half kilos
+  expect:
+    intent: order
+    lines: [[tomato, "1.5", kg, "60"], [onion, "1", kg, "35"], [potato, "0.5", kg, "15"]]
+    payable: "110"
+
+- id: correct-rate-en
+  category: correction
+  setup: ["Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."]
+  say: Actually, tomatoes are 35 rupees per kilo today
+  expect:
+    intent: price_only
+    lines: [[tomato, "2", kg, "70"], [onion, "1", kg, "35"], [potato, "0.5", kg, "15"]]
+    payable: "120"
+
+- id: correct-qty-te
+  category: correction
+  setup: ["tomato rendu kilo, kilo nalabhai, ullipaya oka kilo muppai aidu, bangaladumpa ara kilo muppai"]
+  say: tomato okatinnara kilo cheyyi
+  expect:
+    intent: order
+    lines: [[tomato, "1.5", kg, "60"], [onion, "1", kg, "35"], [potato, "0.5", kg, "15"]]
+    payable: "110"
+
+- id: correct-qty-te-script
+  category: correction
+  setup: ["టమాట రెండు కిలోలు కిలో 40, ఉల్లిపాయ ఒక కిలో 35, బంగాళదుంప అర కిలో 30"]
+  say: టమాట ఒకటిన్నర కిలో చెయ్యి
+  expect:
+    intent: order
+    lines: [[tomato, "1.5", kg, "60"], [onion, "1", kg, "35"], [potato, "0.5", kg, "15"]]
+    payable: "110"
+
+- id: remove-te
+  category: correction
+  setup: ["Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."]
+  say: onion vaddu
+  expect:
+    intent: remove
+    lines: [[tomato, "2", kg, "80"], [potato, "0.5", kg, "15"]]
+    payable: "95"
+
+- id: remove-en
+  category: correction
+  setup: ["Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."]
+  say: remove potatoes
+  expect:
+    intent: remove
+    lines: [[tomato, "2", kg, "80"], [onion, "1", kg, "35"]]
+    payable: "115"
+
+- id: add-more-te
+  category: correction
+  setup: ["Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."]
+  say: inko ara kilo tomato
+  expect:
+    intent: order
+    lines: [[tomato, "2.5", kg, "100"], [onion, "1", kg, "35"], [potato, "0.5", kg, "15"]]
+    payable: "150"
+
+- id: rate-word
+  category: correction
+  setup: ["Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."]
+  say: tomato rate 35
+  expect:
+    intent: price_only
+    lines: [[tomato, "2", kg, "70"], [onion, "1", kg, "35"], [potato, "0.5", kg, "15"]]
+    payable: "120"
+
+- id: correct-to-grams
+  category: correction
+  setup: ["tomato 2 kilo 40"]
+  say: change tomatoes to 500 grams
+  expect: {intent: order, lines: [[tomato, "500", g, "20"]], payable: "20"}
+
+- id: memory-1
+  category: price_memory
+  setup: ["tomato rate 38"]
+  say: tomato 2 kilo
+  expect: {intent: order, lines: [[tomato, "2", kg, "76"]], payable: "76", rate_source: {tomato: memory}}
+
+- id: memory-2
+  category: price_memory
+  setup: ["tomato 1 kg 40", "confirm"]
+  say: tomato 3 kilo
+  expect: {intent: order, lines: [[tomato, "3", kg, "120"]], payable: "120", rate_source: {tomato: memory}}
+
+- id: memory-3-te
+  category: price_memory
+  setup: ["టమాట ధర కిలో 32"]
+  say: టమాట రెండు కిలోలు
+  expect: {intent: order, lines: [[tomato, "2", kg, "64"]], payable: "64", rate_source: {tomato: memory}}
+
+- id: ask-rate-en
+  category: price_memory
+  setup: ["ginger pavu kilo"]
+  say: "200"
+  expect: {intent: order, lines: [[ginger, "0.25", kg, "50"]], payable: "50"}
+
+- id: ask-rate-te
+  category: price_memory
+  setup: ["అల్లం పావు కిలో"]
+  say: కిలో రెండు వందలు
+  expect: {intent: order, lines: [[ginger, "0.25", kg, "50"]], payable: "50"}
+
+- id: asks-for-rate
+  category: price_memory
+  say: tomato 2
+  expect: {intent: order, lines: [], awaiting: [tomato]}
+
+- id: query-total
+  category: query
+  setup:
+    - "Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."
+    - confirm upi
+    - tomato 1 kg 40
+    - confirm
+  say: How much did I sell today?
+  expect: {intent: query, query: {bills: 2, total: "170"}}
+
+- id: query-item
+  category: query
+  setup:
+    - "Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."
+    - confirm upi
+    - tomato 1 kg 40
+    - confirm
+  say: how many kilos of tomatoes did I sell today
+  expect: {intent: query, query: {bills: 2, item: [tomato, "3 kg", "120"]}}
+
+- id: query-te
+  category: query
+  setup: ["tomato rendu kilo, kilo nalabhai, ullipaya oka kilo muppai aidu, bangaladumpa ara kilo muppai", sari]
+  say: ఈరోజు ఎంత అమ్మాను
+  expect: {intent: query, query: {bills: 1, total: "130"}, lang: te}
+
+- id: query-unconfirmed
+  category: query
+  setup: ["tomato 2 kilo 40"]
+  say: show today's bills
+  expect: {intent: query, query: {bills: 0}}
+
+- id: confirm-upi
+  category: confirm
+  setup: ["tomato 2 kilo 40"]
+  say: confirm upi
+  expect: {intent: confirm, ok: true, payment: upi, lines: []}
+
+- id: confirm-te
+  category: confirm
+  setup: ["tomato 2 kilo 40"]
+  say: సరే
+  expect: {intent: confirm, ok: true, payment: cash, lines: []}
+
+- id: cancel
+  category: confirm
+  setup: ["tomato 2 kilo 40"]
+  say: cancel
+  expect: {intent: cancel, lines: []}
+
+- id: confirm-empty
+  category: confirm
+  say: confirm
+  expect: {intent: confirm, ok: false}
+
+- id: no-vegetable
+  category: failure
+  say: 2 kilo 40
+  expect: {intent: unknown, ok: false, lines: []}
+
+- id: nonsense
+  category: failure
+  say: hello how are you
+  expect: {intent: unknown, ok: false, lines: []}
+
+- id: price-statement
+  category: failure
+  say: tomato 40
+  expect: {intent: price_only, lines: []}
+
+- id: item-only
+  category: failure
+  say: beetroot
+  expect: {intent: price_only, ok: false, lines: []}
+
+- id: huge-qty-warns
+  category: failure
+  say: tomato 200 kilo 40
+  expect: {intent: order, lines: [[tomato, "200", kg, "8000"]], payable: "8000", warnings: true}
+
+- id: compound-weight
+  category: grams
+  say: 1 kg 200 gram tomato 40
+  expect: {intent: order, lines: [[tomato, "1.2", kg, "48"]], payable: "48"}
+
+- id: price-is-total
+  category: decimal
+  say: tomato 2kg 80 rupees total
+  expect: {intent: order, lines: [[tomato, "2", kg, "80"]], payable: "80"}
+
+- id: total-word-te
+  category: telugu_roman
+  say: tomato rendu kilo mottham 70
+  expect: {intent: order, lines: [[tomato, "2", kg, "70"]], payable: "70"}
+
+- id: answer-rate-with-item
+  category: price_memory
+  setup: [tomato 2]
+  say: tomato 40
+  expect: {intent: price_only, lines: [[tomato, "2", kg, "80"]], payable: "80", awaiting: []}
