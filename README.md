@@ -42,13 +42,11 @@ uv run uvicorn mandimate.api:create_app --factory --reload
 
 Open http://localhost:8000.
 
-**Voice:** with a Sarvam AI key the app uses Sarvam's Indian-language speech recognition
-and a natural Telugu voice. Without one it falls back to the browser's own recognition
-(Chrome, `te-IN`) and voice. Why this choice, and how to test it: [docs/voice.md](docs/voice.md).
-
-```bash
-SARVAM_API_KEY=your-key uv run uvicorn mandimate.api:create_app --factory --reload
-```
+The same screens run here as in the Android app, and billing happens in the browser
+itself. **Voice:** paste a Sarvam AI key in Settings (⚙) for Sarvam's Indian-language
+speech recognition and a natural Telugu voice. Without one, the browser's own recognition
+(Chrome, `te-IN`) and voice are used. Why this choice, and how to test it:
+[docs/voice.md](docs/voice.md).
 
 ```bash
 SARVAM_API_KEY=your-key uv run python -m mandimate.voice_eval loopback
@@ -117,7 +115,7 @@ reply ──► full detail on screen; total read aloud by Sarvam's Telugu voice
 | `mandimate/assistant.py` | The dialogue and the sales notebook |
 | `mandimate/store.py` | SQLite; "today" is the calendar day in India |
 | `mandimate/api.py` | FastAPI endpoints and the web app |
-| `mandimate/static/` | Mobile web app, no build step |
+| `app/www/` | The app's screens and on-device engine, also served by the server at `/` |
 
 ## What a vendor can say
 

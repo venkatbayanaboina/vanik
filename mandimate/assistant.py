@@ -131,6 +131,8 @@ def serialize_bill(bill: Bill) -> dict[str, Any]:
                 "qty_label": describe_qty(line.qty, line.unit),
                 "rate": fmt_money(line.rate.amount),
                 "rate_label": line.rate.label(),
+                "rate_unit": line.rate.per_unit.value,
+                "rate_per_qty": fmt_qty(line.rate.per_qty),
                 "rate_source": line.rate_source,
                 "amount": fmt_money(line.amount),
             }

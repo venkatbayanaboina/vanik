@@ -18,15 +18,14 @@ Sarvam key in Settings and tap **Test voice**. Then turn on **airplane mode** on
 during the demo: billing keeps working, and judges remember that. The steps below are
 the same in the app and the web version.
 
-1. Start the server with `SARVAM_API_KEY` set and check the app shows
-   "వినికిడి: sarvam · వాయిస్: sarvam" under the mic. Run
-   `uv run python -m mandimate.voice_eval loopback` the day before.
-2. A phone opened through an HTTPS tunnel so the microphone is allowed (Chrome on
-   Android is the best fallback if Sarvam is unreachable). Practise in the actual room:
-   noise matters. Hold the phone 15 to 20 cm from your mouth.
-3. Start with an empty database (`MANDIMATE_DB=demo.db`, delete the file first).
-4. Telugu selected in the app. Phone volume up so the spoken reply is heard.
-5. Backup: if speech fails, tap the example chips. They send the same text.
+1. Settings (⚙): paste the Sarvam key and tap **Test voice**; you should hear the Telugu
+   voice. Run `uv run python -m mandimate.voice_eval loopback` the day before.
+2. On a laptop instead: open the app through an HTTPS tunnel so the microphone is
+   allowed. Practise in the actual room: noise matters. Hold the phone 15 to 20 cm from
+   your mouth.
+3. Start with an empty notebook: a fresh install of the app (or a new browser profile).
+4. Telugu selected (తె). Phone volume up so the spoken total is heard.
+5. Backup: if speech fails, tap the keyboard button. Its examples send the same text.
 
 ## Script
 
@@ -34,9 +33,9 @@ the same in the app and the web version.
 |---|---|---|---|
 | 1 | "టమాట రెండు కిలోలు కిలో 40, ఉల్లిపాయ ఒక కిలో 35, బంగాళదుంప అర కిలో 30" | 2 kg tomatoes @ ₹40/kg, 1 kg onions @ ₹35, ½ kg potatoes @ ₹30 | 3 lines: ₹80, ₹35, ₹15. **₹130**. Total spoken back in Telugu |
 | 2 | "టమాట ఒకటిన్నర కిలో చెయ్యి" | Make tomatoes 1½ kg | Tomato line ₹60. **₹110**. Says what changed |
-| 3 | Tap **యూపీఐ ✓** (or say "phonepe") | Paid by UPI | "బిల్లు 1 సేవ్ అయ్యింది: 110 రూపాయలు, యూపీఐ" |
+| 3 | Tap **UPI** (or say "phonepe") | Paid by UPI | Green check, ₹110, "బిల్లు 1 సేవ్ అయ్యింది" |
 | 4 | "టమాట రెండు కిలోలు" (no price) | 2 kg tomatoes | Uses the remembered ₹40/kg and **says so** (₹80) |
-| 5 | Tap **నగదు ✓** | Cash | Bill 2 saved |
+| 5 | Tap **నగదు** | Cash | Bill 2 saved |
 | 6 | "ఈరోజు ఎంత అమ్మాను" | How much did I sell today? | Notebook: 2 bills, **₹190** (UPI ₹110, cash ₹80); tomatoes 3.5 kg |
 
 Optional, if time allows:

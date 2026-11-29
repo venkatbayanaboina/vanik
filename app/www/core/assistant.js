@@ -53,6 +53,8 @@ export function serializeBill(bill) {
       qty_label: describeQty(line.qty, line.unit),
       rate: fmtMoney(line.rate.amount),
       rate_label: line.rate.label(),
+      rate_unit: line.rate.perUnit,
+      rate_per_qty: fmtQty(line.rate.perQty),
       rate_source: line.rateSource,
       amount: fmtMoney(line.amount),
     })),

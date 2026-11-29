@@ -27,7 +27,8 @@ from mandimate.speech import SarvamSpeech, SpeechError
 from mandimate.store import Store
 from mandimate.stt import Transcriber
 
-STATIC = Path(__file__).parent / "static"
+# The one UI: the Android app's screens, which bill on the device itself
+STATIC = Path(__file__).resolve().parents[1] / "app" / "www"
 _VENDOR = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
 
@@ -221,5 +222,6 @@ def create_app(
     def index() -> FileResponse:
         return FileResponse(STATIC / "index.html")
 
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    # mounted last so /api/* routes win
+    app.mount("/", StaticFiles(directory=STATIC), name="app")
     return app

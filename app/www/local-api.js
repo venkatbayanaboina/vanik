@@ -91,5 +91,18 @@ export async function localApi(path, options = {}) {
   throw new HttpError(404, `not found: ${method} ${path}`);
 }
 
+/** Amount for an edited line, computed by the billing engine but not saved. */
+export function previewLine(position, qty, rate) {
+  const line = store.loadDraft(VENDOR).lines[position];
+  if (!line) return null;
+  try {
+    line.qty = F(String(qty).trim());
+    line.rate = new Rate(F(String(rate).trim()), line.rate.perUnit, line.rate.perQty);
+    return line.amount.toString();
+  } catch {
+    return null;
+  }
+}
+
 /** A full backup of the notebook (bills, prices) as JSON text. */
 export const exportNotebook = () => JSON.stringify(store.exportAll(VENDOR), null, 1);

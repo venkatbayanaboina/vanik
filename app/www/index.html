@@ -2,143 +2,115 @@
 <html lang="te">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#14532d">
-  <title>MandiMate</title>
-  <!-- offline-first: Android's built-in Telugu font; no web fonts -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#08080a" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; connect-src 'self' https://api.sarvam.ai; media-src 'self' data: blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>MandiMate</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <a class="skip" href="#bill">Skip to bill</a>
-  <header class="top">
-    <div class="brand">
-      <span class="logo" aria-hidden="true">₹</span>
-      <div>
-        <h1>MandiMate</h1>
-        <p class="tag" data-te="మాటతో బిల్లు" data-en="Bill by voice">మాటతో బిల్లు</p>
-      </div>
+  <!-- icons, drawn once -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-mic" viewBox="0 0 24 24"><path fill="currentColor" d="M12 15.5a3.5 3.5 0 0 0 3.5-3.5V6a3.5 3.5 0 1 0-7 0v6a3.5 3.5 0 0 0 3.5 3.5Zm6-3.5a6 6 0 0 1-12 0H4.5a7.5 7.5 0 0 0 6.75 7.46V22h1.5v-2.54A7.5 7.5 0 0 0 19.5 12H18Z"/></symbol>
+    <symbol id="i-bill" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6m-6 4h3"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 19V5a2 2 0 0 1 2-2h13v14H6a2 2 0 0 0-2 2Zm0 0a2 2 0 0 0 2 2h13M8 7h7"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z"/><circle cx="7.5" cy="7.5" r="1.5" fill="currentColor"/></symbol>
+    <symbol id="i-keys" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2-1.2L14.5 3h-5l-.4 2.6a7.6 7.6 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 2 1.2l.4 2.6h5l.4-2.6a7.6 7.6 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"/></symbol>
+    <symbol id="i-cash" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M2.5 6.5h19v11h-19z"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-upi" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 20h2M20 14v2"/></symbol>
+    <symbol id="i-credit" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 5h11a3 3 0 0 1 3 3v11H7a3 3 0 0 1-3-3V5Zm4 4h6m-6 4h4M18 8h2v12"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.3 10l12.6 2-12.6 2z"/></symbol>
+    <symbol id="i-memory" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5m4-1v5l3 2"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 11v5m0-8.5v.5"/></symbol>
+  </svg>
+
+  <header class="bar">
+    <div class="mark" aria-hidden="true">₹</div>
+    <div class="net" id="net"><span class="dot"></span><span id="net-label"></span></div>
+    <div class="seg" role="group" aria-label="Language">
+      <button type="button" data-lang="te" aria-pressed="true">తె</button>
+      <button type="button" data-lang="en" aria-pressed="false">EN</button>
     </div>
-    <div class="lang" role="group" aria-label="Language">
-      <button type="button" data-lang="te" aria-pressed="true">తెలుగు</button>
-      <button type="button" data-lang="en" aria-pressed="false">English</button>
-    </div>
+    <button type="button" class="icon-btn" id="open-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
   </header>
 
-  <nav class="tabs four" role="tablist" aria-label="Sections">
-    <button role="tab" id="tab-bill" aria-controls="panel-bill" aria-selected="true"
-            data-te="బిల్లు" data-en="Bill">బిల్లు</button>
-    <button role="tab" id="tab-notebook" aria-controls="panel-notebook" aria-selected="false"
-            tabindex="-1" data-te="నోట్‌బుక్" data-en="Notebook">నోట్‌బుక్</button>
-    <button role="tab" id="tab-prices" aria-controls="panel-prices" aria-selected="false"
-            tabindex="-1" data-te="ధరలు" data-en="Prices">ధరలు</button>
-    <button role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false"
-            tabindex="-1" data-te="సెట్టింగ్స్" data-en="Settings">సెట్టింగ్స్</button>
-  </nav>
-
   <main>
-    <section id="panel-bill" role="tabpanel" aria-labelledby="tab-bill">
-      <div class="voice">
-        <button type="button" id="mic" class="mic" aria-describedby="mic-hint">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
-          <span id="mic-label" data-te="మాట్లాడండి" data-en="Speak">మాట్లాడండి</span>
-        </button>
-        <p id="mic-hint" class="hint" data-te="నొక్కి ఆర్డర్ చెప్పండి: టమాట రెండు కిలో, కిలో 40"
-           data-en="Tap and say the order: two kilos tomatoes at 40 rupees">నొక్కి ఆర్డర్ చెప్పండి: టమాట రెండు కిలో, కిలో 40</p>
-        <p id="heard" class="heard" aria-live="polite"></p>
-        <div class="engine-row">
-          <span id="engine" class="engine"></span>
-          <button type="button" id="voice-toggle" class="voice-toggle" aria-pressed="true"
-                  data-te="🔊 జవాబు వినిపించు" data-en="🔊 Speak replies">🔊 జవాబు వినిపించు</button>
-        </div>
+    <section class="view active" id="view-bill" aria-label="Bill">
+      <div class="hero">
+        <div class="eyebrow" data-te="మొత్తం" data-en="Total">మొత్తం</div>
+        <div class="amount-xl" id="total-wrap"><span class="cur">₹</span><span id="total">0</span></div>
+        <div class="hero-sub" id="hero-sub"></div>
       </div>
-
-      <form id="typed" class="typed" autocomplete="off">
-        <label for="text" class="sr" data-te="లేదా టైప్ చేయండి" data-en="Or type">లేదా టైప్ చేయండి</label>
-        <input id="text" name="text" maxlength="500"
-               placeholder="tomato 2 kilo, kilo 40">
-        <button type="submit" data-te="పంపు" data-en="Send">పంపు</button>
-      </form>
-
-      <div class="chips" aria-label="Try these">
-        <button type="button" class="chip">టమాట రెండు కిలో, కిలో 40, ఉల్లిపాయ ఒక కిలో 35, బంగాళదుంప అర కిలో 30</button>
-        <button type="button" class="chip">tomato okatinnara kilo cheyyi</button>
-        <button type="button" class="chip">Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees.</button>
-        <button type="button" class="chip">Change tomatoes to one and a half kilos</button>
-        <button type="button" class="chip">ఈరోజు ఎంత అమ్మాను</button>
+      <p class="heard" id="heard" aria-live="polite"></p>
+      <ul class="lines" id="lines"></ul>
+      <div id="warnings"></div>
+      <div class="empty" id="empty">
+        <button type="button" class="empty-orb" aria-label="Speak"><svg><use href="#i-mic"/></svg></button>
+        <h2 data-te="ఆర్డర్ చెప్పండి" data-en="Say the order">ఆర్డర్ చెప్పండి</h2>
+        <p data-te="టమాట రెండు కిలో, కిలో 40" data-en="2 kg tomato at 40">టమాట రెండు కిలో, కిలో 40</p>
       </div>
-
-      <div id="reply" class="reply" role="status" aria-live="polite" hidden></div>
-      <ul id="notes" class="notes" hidden></ul>
-
-      <article id="bill" class="bill" tabindex="-1" aria-labelledby="bill-title">
-        <h2 id="bill-title" data-te="ప్రస్తుత బిల్లు" data-en="Current bill">ప్రస్తుత బిల్లు</h2>
-        <p id="empty" class="empty" data-te="ఇంకా వస్తువులు లేవు" data-en="No items yet">ఇంకా వస్తువులు లేవు</p>
-        <table id="lines" hidden>
-          <thead>
-            <tr>
-              <th scope="col" data-te="కూరగాయ" data-en="Item">కూరగాయ</th>
-              <th scope="col" data-te="తూకం" data-en="Qty">తూకం</th>
-              <th scope="col" data-te="ధర" data-en="Rate">ధర</th>
-              <th scope="col" class="num" data-te="మొత్తం" data-en="Amount">మొత్తం</th>
-              <th scope="col"><span class="sr">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-        <div id="totals" class="totals" hidden>
-          <div class="roundoff"><span data-te="రౌండ్ ఆఫ్" data-en="Round off">రౌండ్ ఆఫ్</span> <span id="roundoff"></span></div>
-          <div class="payable"><span data-te="చెల్లించాల్సింది" data-en="To pay">చెల్లించాల్సింది</span> <strong id="payable"></strong></div>
-          <div class="pay" role="group" aria-label="Confirm with payment mode">
-            <button type="button" data-pay="cash" data-te="నగదు ✓" data-en="Cash ✓">నగదు ✓</button>
-            <button type="button" data-pay="upi" data-te="యూపీఐ ✓" data-en="UPI ✓">యూపీఐ ✓</button>
-            <button type="button" data-pay="credit" data-te="అప్పు ✓" data-en="Credit ✓">అప్పు ✓</button>
-          </div>
-          <button type="button" id="clear" class="ghost" data-te="బిల్లు రద్దు" data-en="Clear bill">బిల్లు రద్దు</button>
-        </div>
-      </article>
     </section>
 
-    <section id="panel-notebook" role="tabpanel" aria-labelledby="tab-notebook" hidden>
-      <div class="daypick" role="group" aria-label="Day">
-        <button type="button" data-day="today" aria-pressed="true" data-te="ఈరోజు" data-en="Today">ఈరోజు</button>
-        <button type="button" data-day="yesterday" aria-pressed="false" data-te="నిన్న" data-en="Yesterday">నిన్న</button>
-      </div>
-      <div id="summary" class="summary"></div>
-    </section>
-
-    <section id="panel-prices" role="tabpanel" aria-labelledby="tab-prices" hidden>
-      <p class="hint" data-te="చెప్పండి: 'టమాట ధర కిలో 35'" data-en="Say: 'tomatoes are 35 rupees per kilo today'">చెప్పండి: 'టమాట ధర కిలో 35'</p>
-      <ul id="prices" class="prices"></ul>
-    </section>
-
-    <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
-      <div class="card settings">
-        <h2 data-te="Sarvam వాయిస్ (ఐచ్ఛికం)" data-en="Sarvam voice (optional)">Sarvam వాయిస్ (ఐచ్ఛికం)</h2>
-        <p class="hint" data-te="కీ ఉంటే ఇంటర్నెట్ ఉన్నప్పుడు మెరుగైన తెలుగు వినికిడి, సహజమైన వాయిస్. కీ లేకపోయినా బిల్లింగ్ ఆఫ్‌లైన్‌లో పని చేస్తుంది."
-           data-en="With a key, online speech recognition and a natural Telugu voice. Billing works offline either way.">కీ ఉంటే ఇంటర్నెట్ ఉన్నప్పుడు మెరుగైన తెలుగు వినికిడి, సహజమైన వాయిస్. కీ లేకపోయినా బిల్లింగ్ ఆఫ్‌లైన్‌లో పని చేస్తుంది.</p>
-        <form id="key-form" class="typed" autocomplete="off">
-          <label for="sarvam-key" class="sr">Sarvam API key</label>
-          <input id="sarvam-key" type="password" inputmode="text" spellcheck="false" placeholder="sk_…">
-          <button type="submit" data-te="సేవ్" data-en="Save">సేవ్</button>
-        </form>
-        <p id="key-state" class="hint" aria-live="polite"></p>
-        <div class="row">
-          <button type="button" id="key-test" class="ghost-btn" data-te="వాయిస్ పరీక్ష" data-en="Test voice">వాయిస్ పరీక్ష</button>
-          <button type="button" id="key-clear" class="ghost-btn" data-te="కీ తీసేయి" data-en="Remove key">కీ తీసేయి</button>
+    <section class="view" id="view-book" aria-label="Notebook">
+      <div class="daybar">
+        <div class="seg" role="group" aria-label="Day">
+          <button type="button" data-day="today" aria-pressed="true" data-te="ఈరోజు" data-en="Today">ఈరోజు</button>
+          <button type="button" data-day="yesterday" aria-pressed="false" data-te="నిన్న" data-en="Yesterday">నిన్న</button>
         </div>
       </div>
-      <div class="card settings">
-        <h2 data-te="బ్యాకప్" data-en="Backup">బ్యాకప్</h2>
-        <p class="hint" data-te="బిల్లులు ఈ ఫోన్‌లోనే ఉంటాయి. అప్పుడప్పుడు బ్యాకప్ కాపీ చేసి ఎక్కడైనా దాచుకోండి."
-           data-en="Bills stay on this phone. Copy a backup now and then and keep it somewhere safe.">బిల్లులు ఈ ఫోన్‌లోనే ఉంటాయి. అప్పుడప్పుడు బ్యాకప్ కాపీ చేసి ఎక్కడైనా దాచుకోండి.</p>
-        <button type="button" id="backup" class="ghost-btn" data-te="బ్యాకప్ కాపీ" data-en="Copy backup">బ్యాకప్ కాపీ</button>
-        <textarea id="backup-text" rows="6" readonly hidden aria-label="Backup"></textarea>
-        <p id="backup-state" class="hint" aria-live="polite"></p>
+      <div class="hero">
+        <div class="eyebrow" id="book-count"></div>
+        <div class="amount-xl"><span class="cur">₹</span><span id="book-total">0</span></div>
       </div>
+      <div class="split" id="split"></div>
+      <div class="legend" id="legend"></div>
+      <div id="book-body"></div>
+    </section>
+
+    <section class="view" id="view-prices" aria-label="Prices">
+      <div class="hero">
+        <div class="eyebrow" data-te="ఈరోజు ధరలు" data-en="Today's prices">ఈరోజు ధరలు</div>
+      </div>
+      <div class="grid" id="price-grid"></div>
     </section>
   </main>
+
+  <div class="pay" id="pay" hidden>
+    <button type="button" class="cash" data-pay="cash"><svg><use href="#i-cash"/></svg><span data-te="నగదు" data-en="Cash">నగదు</span></button>
+    <button type="button" class="upi" data-pay="upi"><svg><use href="#i-upi"/></svg><span>UPI</span></button>
+    <button type="button" class="credit" data-pay="credit"><svg><use href="#i-credit"/></svg><span data-te="అప్పు" data-en="Credit">అప్పు</span></button>
+    <button type="button" class="clear" id="clear" aria-label="Clear bill"><svg><use href="#i-trash"/></svg></button>
+  </div>
+
+  <nav class="dock" aria-label="Main">
+    <button type="button" class="tab" data-view="bill" aria-current="page"><svg><use href="#i-bill"/></svg><span data-te="బిల్లు" data-en="Bill">బిల్లు</span></button>
+    <button type="button" class="tab" data-view="book"><svg><use href="#i-book"/></svg><span data-te="ఖాతా" data-en="Sales">ఖాతా</span></button>
+    <button type="button" class="mic" id="mic" aria-label="Speak" aria-pressed="false"><svg><use href="#i-mic"/></svg></button>
+    <button type="button" class="tab" data-view="prices"><svg><use href="#i-tag"/></svg><span data-te="ధరలు" data-en="Prices">ధరలు</span></button>
+    <button type="button" class="tab" id="open-keys"><svg><use href="#i-keys"/></svg><span data-te="టైప్" data-en="Type">టైప్</span></button>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"><svg class="ic"><use href="#i-info"/></svg><span id="toast-text"></span></div>
+
+  <div class="sheet-wrap" id="sheet" hidden>
+    <div class="backdrop" data-close></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="grab" aria-hidden="true"></div>
+      <div id="sheet-body"></div>
+    </div>
+  </div>
+
+  <div class="success" id="success" hidden>
+    <div>
+      <svg viewBox="0 0 110 110" aria-hidden="true"><circle cx="55" cy="55" r="48"/><path d="M34 56l14 14 28-30"/></svg>
+      <div class="amt" id="success-amt"></div>
+      <div class="how" id="success-how"></div>
+    </div>
+  </div>
 
   <script type="module" src="app.js"></script>
 </body>
