@@ -51,6 +51,8 @@ def run_case(case: dict[str, Any]) -> Outcome:
 
     if "intent" in exp and reply.intent != exp["intent"]:
         return fail(f"intent {reply.intent!r} != {exp['intent']!r} ({reply.en})")
+    if "reply_contains" in exp and exp["reply_contains"] not in f"{reply.en} {reply.te}":
+        return fail(f"reply lacks {exp['reply_contains']!r}: {reply.en} / {reply.te}")
     if "ok" in exp and reply.ok != exp["ok"]:
         return fail(f"ok {reply.ok} != {exp['ok']} ({reply.en})")
     if "lang" in exp and reply.lang != exp["lang"]:

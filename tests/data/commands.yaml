@@ -501,3 +501,35 @@
   category: telugu_script
   say: టమాట ౨ కిలోలు కిలో ౪౦
   expect: {intent: order, lines: [[tomato, "2", kg, "80"]], payable: "80"}
+
+# --- voice-only editing: remove in Telugu script, clear all, read the bill back
+
+- id: voice-edit-1
+  category: correction
+  setup: ["టమాట రెండు కిలోలు కిలో 40, బెండకాయ అర కిలో 60"]
+  say: బెండకాయ తీసేయి
+  expect: {intent: remove, lines: [[tomato, "2", kg, "80"]], payable: "80"}
+
+- id: voice-edit-2
+  category: correction
+  setup: ["tomato 2 kilo 40, onion 1 kilo 35"]
+  say: remove everything
+  expect: {intent: cancel, lines: [], reply_contains: "cleared"}
+
+- id: voice-edit-3
+  category: query
+  setup: ["tomato 2 kilo 40, onion 1 kilo 35"]
+  say: total entha
+  expect: {intent: read_bill, reply_contains: "Total ₹115", lines: [[tomato, "2", kg, "80"], [onion, "1", kg, "35"]]}
+
+- id: voice-edit-4
+  category: query
+  setup: ["టమాట రెండు కిలోలు కిలో 40"]
+  say: మొత్తం ఎంత
+  expect: {intent: read_bill, lang: te, reply_contains: "80"}
+
+- id: voice-edit-5
+  category: query
+  setup: ["tomato 2 kilo 40"]
+  say: bill malli cheppu
+  expect: {intent: read_bill, reply_contains: "Tomato 2 kg ₹80"}

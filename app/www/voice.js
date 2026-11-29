@@ -6,7 +6,7 @@
 // Text-to-speech: Sarvam's Telugu voice, then Android's TTS, then speechSynthesis.
 // Request fields follow https://docs.sarvam.ai/api-reference (read 2026-11-29).
 
-import V from "./core/vocab.js";
+import { ITEMS } from "./core/parser.js";
 
 const SARVAM = "https://api.sarvam.ai";
 const KEY_STORAGE = "mm-sarvam-key";
@@ -22,12 +22,19 @@ export function setSarvamKey(key) {
 }
 export const sarvamReady = () => Boolean(sarvamKey()) && navigator.onLine !== false;
 
-export class VoiceError extends Error {}
+/** code: "fatal" (key or credits: stop using Sarvam), "nomatch", "busy", "network",
+ *  "perm", "none" (no recogniser), "voice" (no voice for the language), "" (other). */
+export class VoiceError extends Error {
+  constructor(message, code = "") { super(message); this.code = code; }
+}
 
-// Up to 50 terms (Sarvam limit): units, then every Telugu vegetable name, then English
+// Up to 50 terms (Sarvam limit): the vendor's own vegetables and names first, then
+// units, then every Telugu vegetable name, then English
 function keyterms() {
-  const terms = ["కిలో", "కిలోలు", "గ్రాములు", "రూపాయలు", "కట్ట", "kilo", "grams",
-    ...V.items.map((i) => i.telugu), ...V.items.map((i) => i.english)];
+  const mine = ITEMS.filter((i) => i.custom || i.extra?.length)
+    .flatMap((i) => [...(i.custom ? [i.telugu, i.english] : []), ...(i.extra || [])]);
+  const terms = [...mine, "కిలో", "కిలోలు", "గ్రాములు", "రూపాయలు", "కట్ట", "kilo", "grams",
+    ...ITEMS.map((i) => i.telugu), ...ITEMS.map((i) => i.english)].filter(Boolean);
   return [...new Set(terms)].slice(0, 50).map((t) => t.slice(0, 64));
 }
 
@@ -46,12 +53,13 @@ async function sarvamFetch(path, init) {
       headers: { "api-subscription-key": sarvamKey(), ...(init.headers || {}) },
     });
   } catch {
-    throw new VoiceError("Could not reach the speech service. Check the internet, or type.");
+    throw new VoiceError("Could not reach the speech service. Check the internet, or type.", "network");
   }
   if (!resp.ok) {
     let code = "";
     try { code = (await resp.json()).error?.code || ""; } catch { /* not JSON */ }
-    throw new VoiceError(friendly(resp.status, code));
+    const fatal = [401, 402, 403].includes(resp.status) || code === "insufficient_quota_error";
+    throw new VoiceError(friendly(resp.status, code), fatal ? "fatal" : "");
   }
   return resp.json();
 }
@@ -103,29 +111,60 @@ export function nativeRecognizer() {
 }
 
 /** Android's recogniser: resolves with the best match ("" if nothing heard). */
+// Android's recogniser reports errors as English text (plugin's getErrorText)
+const NATIVE_ERRORS = [
+  [/no match|no speech|didn't understand/i, "nomatch"],
+  [/busy|client side/i, "busy"],
+  [/network|server/i, "network"],
+  [/permission/i, "perm"],
+  [/audio/i, "busy"],
+];
+
 export async function nativeListen(lang) {
   const sr = nativeRecognizer();
   const { available } = await sr.available();
-  if (!available) throw new VoiceError("This phone has no speech recogniser. Please type.");
+  if (!available) throw new VoiceError("This phone has no speech recogniser. Please type.", "none");
   const perm = await sr.checkPermissions();
   if (perm.speechRecognition !== "granted") {
     const asked = await sr.requestPermissions();
-    if (asked.speechRecognition !== "granted") throw new VoiceError("Microphone permission was refused.");
+    if (asked.speechRecognition !== "granted") throw new VoiceError("Microphone permission was refused.", "perm");
   }
-  const result = await sr.start({ language: lang === "te" ? "te-IN" : "en-IN", maxResults: 1,
-                                  partialResults: false, popup: false });
-  return (result.matches && result.matches[0]) || "";
+  try {
+    const result = await sr.start({ language: lang === "te" ? "te-IN" : "en-IN", maxResults: 1,
+                                    partialResults: false, popup: false });
+    return (result.matches && result.matches[0]) || "";
+  } catch (e) {
+    const msg = String(e?.message || e);
+    const code = (NATIVE_ERRORS.find(([re]) => re.test(msg)) || [null, ""])[1];
+    throw new VoiceError(msg, code);
+  }
 }
 
 export async function nativeStop() {
   try { await nativeRecognizer()?.stop(); } catch { /* not listening */ }
 }
 
+const voiceChecked = {};
+/** Speaks with the phone's own voice. Throws VoiceError("voice") when the phone has
+ *  no voice for the language (Telugu often needs a download). */
 export async function deviceSpeak(text, lang) {
   const tts = isNative() ? plugin("TextToSpeech") : null;
   if (tts) {
+    const code = lang === "te" ? "te-IN" : "en-IN";
+    if (!(code in voiceChecked)) {
+      try { voiceChecked[code] = (await tts.isLanguageSupported({ lang: code })).supported; }
+      catch { voiceChecked[code] = true; } // engine still starting: try anyway
+    }
+    if (!voiceChecked[code]) throw new VoiceError("No voice installed for this language.", "voice");
     await tts.stop().catch(() => {});
-    await tts.speak({ text, lang: lang === "te" ? "te-IN" : "en-IN", rate: 1.0 });
+    try {
+      await tts.speak({ text, lang: code, rate: 1.0 });
+    } catch (e) {
+      // the engine binds a moment after the app starts: one retry
+      if (!/not yet initialized|not available/i.test(String(e?.message || e))) throw e;
+      await new Promise((r) => setTimeout(r, 700));
+      await tts.speak({ text, lang: code, rate: 1.0 });
+    }
     return;
   }
   if (!("speechSynthesis" in window)) return;
@@ -137,7 +176,12 @@ export async function deviceSpeak(text, lang) {
   speechSynthesis.speak(u);
 }
 
-export function stopSpeaking() {
+export async function stopSpeaking() {
   if ("speechSynthesis" in window) speechSynthesis.cancel();
-  plugin("TextToSpeech")?.stop?.().catch?.(() => {});
+  try { await plugin("TextToSpeech")?.stop?.(); } catch { /* nothing playing */ }
+}
+
+/** Opens Android's screen for downloading text-to-speech voices. */
+export async function installVoices() {
+  try { await plugin("TextToSpeech")?.openInstall?.(); } catch { /* not offered */ }
 }

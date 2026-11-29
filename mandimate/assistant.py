@@ -190,6 +190,8 @@ class Assistant:
             return self._query(vendor, cmd.query, lang)
         if cmd.intent == "remove":
             return self._remove(vendor, cmd.removed, lang)
+        if cmd.intent == "read_bill":
+            return self._read_bill(vendor, lang)
         if cmd.intent == "price_only" and cmd.bare_price is not None:
             return self._answer_rate(vendor, cmd.bare_price, cmd.bare_price_unit, lang)
         if cmd.intent in ("order", "price_only") and cmd.lines:
@@ -441,6 +443,16 @@ class Assistant:
         return Reply(
             "remove", f"Removed {names_en}.{total_en}", f"{names_te} తీసేశాను.{total_te}", lang
         )
+
+    def _read_bill(self, vendor: str, lang: str) -> Reply:
+        _, draft = self.store.load_draft(vendor)
+        if not draft.lines:
+            return Reply("read_bill", "The bill is empty.", "బిల్లు ఖాళీ.", lang)
+        en = [f"{en_name(ln.item)} {describe_qty(ln.qty, ln.unit)} ₹{fmt_money(ln.amount)}." for ln in draft.lines]
+        te = [f"{te_name(ln.item)} {te_qty(ln.qty, ln.unit)} {fmt_money(ln.amount)} రూపాయలు." for ln in draft.lines]
+        en.append(f"Total ₹{fmt_money(draft.payable)}.")
+        te.append(f"మొత్తం {fmt_money(draft.payable)} రూపాయలు.")
+        return Reply("read_bill", " ".join(en), " ".join(te), lang)
 
     # ------------------------------------------------------------------ confirm
 

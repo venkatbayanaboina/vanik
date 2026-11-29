@@ -523,6 +523,12 @@ REMOVE_WORDS = {
     "తీసెయ్యి",
     "తీసేయ్",
     "తీసెయ్",
+    "తీసేయి",
+    "తీసెయి",
+    "తీసేయండి",
+    "తీసెయ్యండి",
+    "teeseyandi",
+    "teesei",
     "drop",
 }
 CONFIRM_WORDS = {
@@ -553,6 +559,14 @@ CANCEL_WORDS = {
     "clear bill",
     "new bill",
     "kotha bill",
+    "కొత్త బిల్లు",
+    "remove all",
+    "remove everything",
+    "delete all",
+    "clear all",
+    "anni teeseyi",
+    "అన్నీ తీసేయి",
+    "అన్ని తీసేయి",
 }
 
 PAYMENT_WORDS: dict[str, str] = {
@@ -606,6 +620,8 @@ BILL_WORDS = {"bill", "bills", "billulu", "బిల్లు", "బిల్ల
 HOW_MUCH_WORDS = {"how", "much", "many", "entha", "enni", "ఎంత", "ఎన్ని", "what"}
 TODAY_WORDS = {"today", "today's", "ivala", "ivvala", "eeroju", "ee roju", "ఈరోజు", "ఇవాళ", "ఈ రోజు"}
 YESTERDAY_WORDS = {"yesterday", "yesterday's", "ninna", "నిన్న"}
+# "read the bill back": alone, or with a how-much word and total/bill
+REPEAT_WORDS = {"repeat", "again", "malli", "malla", "మళ్ళీ", "మళ్లీ", "chadavu", "చదువు"}
 
 FILLER_WORDS = {
     "of",

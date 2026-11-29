@@ -1600,5 +1600,89 @@
   },
   "id": "telugu-digits",
   "say": "టమాట ౨ కిలోలు కిలో ౪౦"
+ },
+ {
+  "category": "correction",
+  "expect": {
+   "intent": "remove",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ]
+   ],
+   "payable": "80"
+  },
+  "id": "voice-edit-1",
+  "say": "బెండకాయ తీసేయి",
+  "setup": [
+   "టమాట రెండు కిలోలు కిలో 40, బెండకాయ అర కిలో 60"
+  ]
+ },
+ {
+  "category": "correction",
+  "expect": {
+   "intent": "cancel",
+   "lines": [],
+   "reply_contains": "cleared"
+  },
+  "id": "voice-edit-2",
+  "say": "remove everything",
+  "setup": [
+   "tomato 2 kilo 40, onion 1 kilo 35"
+  ]
+ },
+ {
+  "category": "query",
+  "expect": {
+   "intent": "read_bill",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ],
+    [
+     "onion",
+     "1",
+     "kg",
+     "35"
+    ]
+   ],
+   "reply_contains": "Total ₹115"
+  },
+  "id": "voice-edit-3",
+  "say": "total entha",
+  "setup": [
+   "tomato 2 kilo 40, onion 1 kilo 35"
+  ]
+ },
+ {
+  "category": "query",
+  "expect": {
+   "intent": "read_bill",
+   "lang": "te",
+   "reply_contains": "80"
+  },
+  "id": "voice-edit-4",
+  "say": "మొత్తం ఎంత",
+  "setup": [
+   "టమాట రెండు కిలోలు కిలో 40"
+  ]
+ },
+ {
+  "category": "query",
+  "expect": {
+   "intent": "read_bill",
+   "reply_contains": "Tomato 2 kg ₹80"
+  },
+  "id": "voice-edit-5",
+  "say": "bill malli cheppu",
+  "setup": [
+   "tomato 2 kilo 40"
+  ]
  }
 ]

@@ -8,7 +8,9 @@ import { Unit } from "./billing.js";
 import V from "./vocab.js";
 
 const S = Object.fromEntries(Object.entries(V.sets).map(([k, v]) => [k, new Set(v)]));
-export const ITEMS = V.items;
+// Built-in vegetables plus the vendor's own (setCustomItems). Exported objects are
+// changed in place so every importer sees the vendor's vegetables too.
+export const ITEMS = [...V.items];
 export const ITEMS_BY_KEY = Object.fromEntries(V.items.map((i) => [i.key, i]));
 const UNITS_WORDS = V.unitsWords;
 const TEENS_WORDS = V.teensWords;
@@ -21,14 +23,26 @@ const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 // ---------------------------------------------------------------- tokenising
 
 const ITEM_ALIASES = {};
-for (const item of V.items) for (const a of item.aliases) ITEM_ALIASES[a.toLowerCase()] = item.key;
+const PHRASES = new Set();
+let MAX_NGRAM = 1;
 
-const PHRASES = new Set([
-  ...Object.keys(ITEM_ALIASES).filter((a) => a.includes(" ")),
-  ...["FILLER_WORDS", "TODAY_WORDS", "REMOVE_WORDS", "CANCEL_WORDS"]
-    .flatMap((s) => [...S[s]]).filter((w) => w.includes(" ")),
-]);
-const MAX_NGRAM = Math.max(...[...PHRASES].map((p) => p.split(" ").length));
+function rebuildAliases() {
+  for (const k of Object.keys(ITEM_ALIASES)) delete ITEM_ALIASES[k];
+  // built-ins first, the vendor's names after: a vendor's word wins
+  for (const item of ITEMS) {
+    for (const a of item.aliases) {
+      const t = normalise(a);
+      if (t) ITEM_ALIASES[t] = item.key;
+    }
+  }
+  PHRASES.clear();
+  for (const p of [
+    ...Object.keys(ITEM_ALIASES).filter((a) => a.includes(" ")),
+    ...["FILLER_WORDS", "TODAY_WORDS", "REMOVE_WORDS", "CANCEL_WORDS"]
+      .flatMap((s) => [...S[s]]).filter((w) => w.includes(" ")),
+  ]) PHRASES.add(p);
+  MAX_NGRAM = Math.max(1, ...[...PHRASES].map((p) => p.split(" ").length));
+}
 
 const TELUGU = /[ఀ-౿]/;
 const ENGLISH_NUMBER_WORDS = new Set(["a", "an", "one", "two", "three", "four", "five", "six",
@@ -427,6 +441,17 @@ export function parse(text) {
     return command("query", { lang, query: { kind: "total", day, item: null } });
   }
 
+  // "total entha?" / "bill malli cheppu": read the open bill back
+  if (!items.length && !numbers.length && !payment && (
+    (hasAny(tokens, S.HOW_MUCH_WORDS) && (hasAny(tokens, S.TOTAL_WORDS) || hasAny(tokens, S.BILL_WORDS)))
+    || hasAny(tokens, S.REPEAT_WORDS))) {
+    if (hasAny(tokens, S.TODAY_WORDS) || hasAny(tokens, S.YESTERDAY_WORDS)) { // "today's total": sales
+      const day = hasAny(tokens, S.YESTERDAY_WORDS) ? "yesterday" : "today";
+      return command("query", { lang, query: { kind: "total", day, item: null } });
+    }
+    return command("read_bill", { lang });
+  }
+
   if (hasAny(tokens, S.REMOVE_WORDS) && items.length && !numbers.length) {
     return command("remove", { lang, removed: items });
   }
@@ -456,3 +481,58 @@ export function parse(text) {
     unresolved: unresolved.length ? unresolved : ["Sorry, I could not understand that. Try: 'tomato 2 kilo, kilo 40'."],
   });
 }
+
+// ---------------------------------------------------------------- vendor's vegetables
+
+const COMMAND_SETS = ["REMOVE_WORDS", "CANCEL_WORDS", "CONFIRM_WORDS", "SALES_WORDS", "SHOW_WORDS",
+  "BILL_WORDS", "CORRECTION_WORDS", "ADD_MORE_WORDS", "YESTERDAY_WORDS", "TODAY_WORDS",
+  "PER_WORDS", "RATE_WORDS", "TOTAL_WORDS", "FILLER_WORDS"];
+
+/** Why a name cannot be a vegetable name ("" if it can). Every word is checked:
+ *  "kilo" or "rendu" as a vegetable would break quantities. */
+export function nameProblem(name, ownKey = null) {
+  const t = normalise(String(name || ""));
+  if (!t) return "empty";
+  if (/\d/.test(t)) return "number";
+  for (const w of t.split(" ")) {
+    if (known(w) && !has(ITEM_ALIASES, w)) return "word";
+    if (has(PAYMENT_WORDS, w) || COMMAND_SETS.some((s) => S[s]?.has(w))) return "word";
+  }
+  if (COMMAND_SETS.some((s) => S[s]?.has(t))) return "word";
+  const owner = ITEM_ALIASES[t];
+  if (owner && owner !== ownKey) return `taken:${owner}`;
+  return "";
+}
+
+/**
+ * The vendor's vegetables. Each entry is either a new vegetable
+ *   {key, telugu, english, defaultUnit, aliases, custom: true}
+ * or extra names for a built-in one: {key: "tomato", aliases: ["thakkali"]}.
+ */
+export function setCustomItems(list = []) {
+  ITEMS.length = 0;
+  for (const k of Object.keys(ITEMS_BY_KEY)) delete ITEMS_BY_KEY[k];
+  for (const base of V.items) {
+    const item = { ...base, aliases: [...base.aliases] };
+    ITEMS.push(item); ITEMS_BY_KEY[item.key] = item;
+  }
+  for (const c of list) {
+    if (!c || !c.key) continue;
+    const names = (c.aliases || []).map(String).filter(Boolean);
+    if (ITEMS_BY_KEY[c.key] && !c.custom) {
+      ITEMS_BY_KEY[c.key].aliases.push(...names);
+      ITEMS_BY_KEY[c.key].extra = names;
+      continue;
+    }
+    if (!c.custom || ITEMS_BY_KEY[c.key]) continue;
+    const item = {
+      key: c.key, telugu: c.telugu || c.english, english: c.english || c.telugu,
+      defaultUnit: Object.values(Unit).includes(c.defaultUnit) ? c.defaultUnit : Unit.KG,
+      aliases: [c.telugu, c.english, ...names].filter(Boolean), custom: true, extra: names,
+    };
+    ITEMS.push(item); ITEMS_BY_KEY[item.key] = item;
+  }
+  rebuildAliases();
+}
+
+rebuildAliases();

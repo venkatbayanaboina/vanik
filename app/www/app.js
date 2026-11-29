@@ -4,9 +4,9 @@
 import { exportNotebook, localApi, previewLine } from "./local-api.js";
 import {
   VoiceError, deviceSpeak, isNative, nativeListen, nativeRecognizer, nativeStop,
-  sarvamKey, sarvamReady, sarvamSpeak, sarvamTranscribe, setSarvamKey, stopSpeaking,
+  installVoices, sarvamKey, sarvamReady, sarvamSpeak, sarvamTranscribe, setSarvamKey, stopSpeaking,
 } from "./voice.js";
-import V from "./core/vocab.js";
+import { ITEMS as ALL_ITEMS, ITEMS_BY_KEY as ITEMS } from "./core/parser.js";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -19,6 +19,10 @@ const state = {
   view: "bill",
   day: "today",
   listening: false,
+  phase: "idle", // idle | listening | thinking
+  gen: 0,
+  speakTurn: 0,
+  speaking: false,
   sttFailed: false,
   ttsFailed: false,
   voiceOn: saved("mm-voice", "1") !== "0",
@@ -42,7 +46,6 @@ const ART = {
   bottle_gourd: [null, 95], ridge_gourd: [null, 90], bitter_gourd: [null, 85], drumstick: [null, 75],
   ginger: [null, 38],
 };
-const ITEMS = Object.fromEntries(V.items.map((i) => [i.key, i]));
 function tile(item, extra = "") {
   const [emoji, hue] = ART[item] || [null, 210];
   const el = document.createElement("div");
@@ -239,7 +242,7 @@ function handleResult(r) {
   } else {
     renderBill(r.bill);
     // the screen already shows the bill: only surface questions, notes and problems
-    const ask = (r.awaiting_rate || []).length || !r.ok || r.intent === "query" || r.intent === "cancel";
+    const ask = (r.awaiting_rate || []).length || !r.ok || ["query", "cancel", "read_bill"].includes(r.intent);
     if (ask) toast(text, r.ok);
     else if (r.notes?.length) toast(r.notes[0], true);
   }
@@ -281,7 +284,8 @@ $("#success").addEventListener("click", () => { $("#success").hidden = true; });
 
 // ---------------------------------------------------------------- sheets
 let sheetClose = null;
-function openSheet(title, ...content) {
+function openSheet(title, ...parts) {
+  const content = parts.filter((p) => p != null && p !== false); // optional rows are passed as null
   const wrap = $("#sheet");
   $("#sheet-body").replaceChildren(h("h3", { id: "sheet-title", class: content[0]?.classList?.contains("editor-head") ? "sr" : "" }, title), ...content);
   wrap.hidden = false;
@@ -382,7 +386,7 @@ $("#open-settings").addEventListener("click", () => {
       h("div", { class: "type-row", style: "padding-bottom:12px" }, keyInput,
         h("button", { type: "button", class: "btn primary", "aria-label": "Save key", onclick: () => {
           if (keyInput.value.trim()) setSarvamKey(keyInput.value);
-          state.sttFailed = false; state.ttsFailed = false;
+          state.sttFailed = false; state.sttFatal = false; state.sttErrors = 0; state.ttsFailed = false;
           keyInput.value = ""; keyInput.placeholder = `•••• ${sarvamKey().slice(-4)}`;
           status.textContent = T("సేవ్ అయ్యింది", "Saved");
           refreshNet();
@@ -393,6 +397,7 @@ $("#open-settings").addEventListener("click", () => {
       try { await sarvamSpeak(T("నమస్తే. మండీమేట్ సిద్ధంగా ఉంది.", "MandiMate is ready."), state.lang); status.textContent = "Sarvam ✓"; }
       catch (e) { status.textContent = e.message; }
     } }, T("వాయిస్ పరీక్ష", "Test voice")),
+    isNative() ? h("button", { type: "button", class: "btn quiet", onclick: installVoices }, T("ఫోన్ వాయిస్ డౌన్‌లోడ్", "Download voice")) : null,
     h("button", { type: "button", class: "btn quiet", onclick: async () => {
       backup.hidden = false; backup.value = exportNotebook(); backup.select();
       try { await navigator.clipboard.writeText(backup.value); status.textContent = T("బ్యాకప్ కాపీ అయ్యింది", "Backup copied"); }
@@ -459,79 +464,178 @@ async function loadNotebook() {
   $("#book-body").replaceChildren(...body);
 }
 
-// ---------------------------------------------------------------- prices
+// ---------------------------------------------------------------- prices + vegetables
 async function loadPrices() {
   const prices = await api("/api/prices");
-  const order = [...V.items].sort((a, b) => Number(Boolean(prices[b.key])) - Number(Boolean(prices[a.key])));
-  $("#price-grid").replaceChildren(...order.map((it) => {
-    const p = prices[it.key];
-    return h("button", { type: "button", class: "price", onclick: () => openPrice(it, p) },
-      tile(it.key), h("span", { class: "nm" }, state.lang === "te" ? it.telugu : it.english),
-      h("span", { class: `pr ${p ? "" : "none"}` }, p ? p.rate_label : "—"));
-  }));
+  const order = [...ALL_ITEMS].sort((a, b) => Number(Boolean(prices[b.key])) - Number(Boolean(prices[a.key]))
+    || Number(Boolean(b.custom)) - Number(Boolean(a.custom)));
+  $("#price-grid").replaceChildren(
+    h("button", { type: "button", class: "price add", "aria-label": T("కొత్త కూరగాయ", "Add vegetable"), onclick: () => openVeg(null) },
+      h("span", { class: "plus", "aria-hidden": "true" }, "+"), h("span", { class: "nm" }, T("కొత్తది", "Add"))),
+    ...order.map((it) => {
+      const p = prices[it.key];
+      return h("button", { type: "button", class: "price", onclick: () => openVeg(it, p) },
+        it.custom || it.extra?.length ? h("span", { class: "mine", "aria-hidden": "true" }) : null,
+        tile(it.key), h("span", { class: "nm" }, state.lang === "te" ? it.telugu : it.english),
+        h("span", { class: `pr ${p ? "" : "none"}` }, p ? p.rate_label : "—"));
+    }));
 }
 
-function openPrice(item, current) {
-  const per = item.defaultUnit === "kg" ? "kg" : item.defaultUnit;
-  const input = h("input", { type: "text", inputMode: "decimal", value: current ? current.rate : "", "aria-label": "Price" });
-  const save = async () => {
-    if (!input.value.trim()) return;
-    try {
-      await api(`/api/prices/${item.key}`, { method: "PUT", body: JSON.stringify({ rate: input.value.trim() }) });
-      close(); vibrate(8); loadPrices();
-    } catch (e) { toast(e.message, false); }
+const UNITS = [["kg", "కిలో", "kg"], ["piece", "ఒక్కటి", "piece"], ["bunch", "కట్ట", "bunch"], ["dozen", "డజను", "dozen"]];
+
+/** One sheet per vegetable: its price and the extra names the vendor uses for it;
+ *  for the vendor's own vegetables, also the names and unit. item=null adds one. */
+function openVeg(item, current = null) {
+  const mine = !item || item.custom;
+  const textField = (label, value, placeholder) => {
+    const input = h("input", { type: "text", value: value || "", placeholder, spellcheck: false, autocomplete: "off", "aria-label": label });
+    return [input, h("label", { class: "field text" }, h("span", {}, label), input)];
   };
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
-  const close = openSheet(state.lang === "te" ? item.telugu : item.english,
-    h("div", { class: "editor-head" }, tile(item.key), h("div", { class: "line-meta" }, state.lang === "te" ? item.english : item.telugu)),
-    h("div", { class: "field" }, h("span", {}, "₹"), input, h("span", { class: "unit" }, `/ ${per}`)),
-    h("button", { type: "button", class: "btn primary", onclick: save }, T("సేవ్", "Save")));
+  const [teIn, teRow] = textField(T("తెలుగు", "Telugu"), item?.telugu, "పనసకాయ");
+  const [enIn, enRow] = textField("English", item?.english, "jackfruit");
+  const [namesIn, namesRow] = textField(T("ఇతర పేర్లు", "Other names"), (item?.extra || []).join(", "), "panasa, ...");
+  const baseUnit = (u) => (u === "g" ? "kg" : u);
+  let unit = baseUnit(item?.defaultUnit || "kg");
+  const perLabel = h("span", { class: "unit" }, `/ ${unit}`);
+  const unitSeg = h("div", { class: "seg wide", role: "group", "aria-label": "Unit" }, UNITS.map(([u, te, en]) =>
+    h("button", { type: "button", "aria-pressed": String(u === unit), onclick: (e) => {
+      unit = u;
+      $$("button", unitSeg).forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
+      perLabel.textContent = `/ ${u}`;
+    } }, T(te, en))));
+  const rate = h("input", { type: "text", inputMode: "decimal", value: current ? current.rate : "", placeholder: "0", "aria-label": "Price" });
+
+  const save = async () => {
+    try {
+      const body = { names: namesIn.value, rate: rate.value.trim() || null };
+      if (mine) Object.assign(body, { telugu: teIn.value, english: enIn.value, unit });
+      const r = await api(item ? `/api/items/${item.key}` : "/api/items", { method: item ? "PUT" : "POST", body: JSON.stringify(body) });
+      close(); vibrate(8); loadPrices();
+      if (!item) toast(T(`${r.item.telugu} చేర్చాను. చెప్పండి: "${r.item.telugu} ఒక కిలో"`, `Added ${r.item.english}. Try: "${r.item.english} 1 kilo"`), true);
+    } catch (e) { toast(state.lang === "te" && e.te ? e.te : e.message, false); }
+  };
+  rate.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
+  const forget = async () => {
+    await api(`/api/items/${item.key}`, { method: "DELETE" });
+    close(); vibrate(10); loadPrices();
+  };
+  const title = item ? (state.lang === "te" ? item.telugu : item.english) : T("కొత్త కూరగాయ", "New vegetable");
+  const close = openSheet(title,
+    item ? h("div", { class: "editor-head" }, tile(item.key), h("div", { class: "line-meta" }, state.lang === "te" ? item.english : item.telugu)) : null,
+    mine ? teRow : null, mine ? enRow : null,
+    namesRow,
+    h("p", { class: "hint" }, T("మీరు పిలిచే పేర్లు, కామాతో. వీటిలో ఏది చెప్పినా ఈ కూరగాయే.",
+      "Names you call it, separated by commas. Saying any of them means this vegetable.")),
+    mine ? unitSeg : null,
+    h("div", { class: "field" }, h("span", {}, "₹"), rate, perLabel),
+    h("button", { type: "button", class: "btn primary", onclick: save }, T("సేవ్", "Save")),
+    item && (item.custom || item.extra?.length)
+      ? h("button", { type: "button", class: "btn danger", onclick: forget },
+          item.custom ? T("ఈ కూరగాయ తీసేయి", "Delete vegetable") : T("నా పేర్లు తీసేయి", "Remove my names"))
+      : null);
 }
 
 // ---------------------------------------------------------------- speaking back
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let player = null;
+const ended = (audio) => new Promise((r) => { audio.onended = r; audio.onpause = r; audio.onerror = r; });
+
 async function speak(text, lang) {
   if (!text || !state.voiceOn) return;
-  if (sarvamReady() && !state.ttsFailed) {
-    try { player = await sarvamSpeak(text, lang); return; }
-    catch { state.ttsFailed = true; refreshNet(); }
+  const turn = ++state.speakTurn;
+  state.speaking = true;
+  try {
+    if (sarvamReady() && !state.ttsFailed) {
+      try { player = await sarvamSpeak(text, lang); await ended(player); return; }
+      catch (e) { if (e.code === "fatal") { state.ttsFailed = true; toast(e.message, false); } }
+    }
+    if (turn !== state.speakTurn || state.phase !== "idle") return; // the vendor started talking
+    try { await deviceSpeak(text, lang); }
+    catch (e) {
+      if (e.code === "voice" && !state.voiceHint) {
+        state.voiceHint = true;
+        toast(T("ఫోన్‌లో తెలుగు వాయిస్ లేదు: సెట్టింగ్స్ → వాయిస్ డౌన్‌లోడ్", "No Telugu voice on this phone: Settings → Download voice"), false);
+      }
+    }
+  } finally {
+    if (turn === state.speakTurn) state.speaking = false;
   }
-  try { await deviceSpeak(text, lang); } catch { /* the screen shows everything */ }
+}
+
+/** Silence the app before the mic opens, so it does not hear its own reply. */
+async function hush() {
+  const wasSpeaking = state.speaking || Boolean(player && !player.paused);
+  state.speakTurn++;
+  state.speaking = false;
+  player?.pause();
+  await stopSpeaking();
+  if (wasSpeaking) await sleep(250);
 }
 
 // ---------------------------------------------------------------- listening
+// One mic at a time: idle -> listening -> thinking -> idle. Every start gets a
+// generation number; anything that finishes for an older generation is ignored.
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognizer = null, recorder = null, stopTimer = null;
 const useSarvamStt = () => sarvamReady() && !state.sttFailed && "MediaRecorder" in window;
 
-function setListening(on) {
-  state.listening = on;
-  $("#mic").classList.toggle("listening", on);
-  $("#mic").setAttribute("aria-pressed", String(on));
-  if (on) { vibrate(8); player?.pause(); stopSpeaking(); showHeard(T("వింటున్నాను…", "Listening…"), true); }
+function setPhase(phase) {
+  state.phase = phase;
+  state.listening = phase === "listening";
+  const mic = $("#mic");
+  mic.classList.toggle("listening", phase === "listening");
+  mic.classList.toggle("busy", phase === "thinking");
+  mic.setAttribute("aria-pressed", String(phase === "listening"));
+  if (phase !== "listening") mic.style.setProperty("--level", 0);
 }
-const busy = (on) => $("#mic").classList.toggle("busy", on);
 
-async function startListening() {
-  if (useSarvamStt()) return startRecording();
-  if (nativeRecognizer()) return startNative();
-  if (Recognition) return startBrowser();
+function nothingHeard(why = "") {
+  showHeard("");
+  toast(why || T("వినిపించలేదు. ట్యాప్ చేసి వెంటనే చెప్పండి.", "Didn't catch that. Tap and speak right away."), false);
+}
+
+async function startListening(hold = false) {
+  if (state.phase !== "idle") return;
+  const gen = ++state.gen;
+  setPhase("listening");
+  vibrate(8);
+  showHeard(hold ? T("వింటున్నాను… వదిలితే ఆగుతుంది", "Listening… release to stop") : T("వింటున్నాను…", "Listening…"), true);
+  await hush();
+  if (gen !== state.gen) return;
+  if (useSarvamStt()) return startRecording(gen, hold);
+  if (nativeRecognizer()) return startNative(gen);
+  if (Recognition) return startBrowser(gen);
+  setPhase("idle");
   toast(T("మైక్ అందుబాటులో లేదు. టైప్ చేయండి.", "No microphone here. Please type."), false);
 }
 
-async function startNative() {
-  setListening(true);
+const NATIVE_HELP = {
+  nomatch: () => T("వినిపించలేదు. ట్యాప్ చేసి వెంటనే చెప్పండి.", "Didn't catch that. Tap and speak right away."),
+  network: () => T("ఫోన్ వినికిడికి ఇంటర్నెట్ లేదా ఆఫ్‌లైన్ తెలుగు ప్యాక్ కావాలి. టైప్ చేయండి.", "The phone's speech needs internet or its offline Telugu pack. Or type."),
+  busy: () => T("మైక్ బిజీగా ఉంది. మళ్ళీ ట్యాప్ చేయండి.", "The mic was busy. Tap again."),
+};
+
+async function startNative(gen, attempt = 0) {
+  state.nativeGen = gen;
   try {
     const heard = await nativeListen(state.lang);
-    setListening(false);
-    if (heard.trim()) send(heard); else { showHeard(""); toast(T("ఏమీ వినిపించలేదు", "I heard nothing"), false); }
+    if (gen !== state.gen) return;
+    setPhase("idle");
+    if (heard.trim()) send(heard); else nothingHeard();
   } catch (e) {
-    setListening(false); showHeard("");
-    toast(e instanceof VoiceError ? e.message : String(e.message || e), false);
+    if (gen !== state.gen) return;
+    if (e.code === "busy" && attempt === 0) { // recogniser still closing: once more
+      await nativeStop();
+      await sleep(450);
+      if (gen === state.gen && state.phase === "listening") return startNative(gen, 1);
+      return;
+    }
+    setPhase("idle");
+    nothingHeard(NATIVE_HELP[e.code]?.() || (e instanceof VoiceError ? e.message : String(e.message || e)));
   }
 }
 
-function startBrowser() {
+function startBrowser(gen) {
   recognizer = new Recognition();
   recognizer.lang = state.lang === "te" ? "te-IN" : "en-IN";
   recognizer.interimResults = true;
@@ -542,80 +646,145 @@ function startBrowser() {
       const t = ev.results[i][0].transcript;
       if (ev.results[i].isFinal) finalText += `${t} `; else interim += t;
     }
-    showHeard(finalText + interim, true);
+    if (gen === state.gen) showHeard(finalText + interim, true);
   };
-  recognizer.onerror = (ev) => toast(`Mic: ${ev.error}`, false);
-  recognizer.onend = () => { setListening(false); if (finalText.trim()) send(finalText); else showHeard(""); };
+  recognizer.onerror = (ev) => { if (gen === state.gen && ev.error !== "no-speech" && ev.error !== "aborted") toast(`Mic: ${ev.error}`, false); };
+  recognizer.onend = () => {
+    recognizer = null;
+    if (gen !== state.gen) return;
+    setPhase("idle");
+    if (finalText.trim()) send(finalText); else nothingHeard();
+  };
   recognizer.start();
-  setListening(true);
 }
 
-async function startRecording() {
+async function startRecording(gen, hold) {
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   } catch {
-    toast(T("మైక్ అనుమతి లేదు", "Microphone blocked"), false);
+    if (gen === state.gen) { setPhase("idle"); showHeard(""); toast(T("మైక్ అనుమతి లేదు", "Microphone blocked"), false); }
     return;
   }
+  if (gen !== state.gen) { stream.getTracks().forEach((t) => t.stop()); return; }
   const chunks = [];
-  recorder = new MediaRecorder(stream);
-  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  recorder.onstop = async () => {
+  const rec = new MediaRecorder(stream);
+  recorder = rec;
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  rec.onstop = async () => {
     stream.getTracks().forEach((t) => t.stop());
     clearTimeout(stopTimer);
-    setListening(false);
-    $("#mic").style.setProperty("--level", 0);
-    const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-    if (blob.size < 1000) { showHeard(""); return; }
-    busy(true);
+    if (recorder === rec) recorder = null;
+    if (gen !== state.gen) return;
+    const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+    if (blob.size < 1000 || !rec.spoke) { setPhase("idle"); nothingHeard(); return; }
+    setPhase("thinking");
     try {
       const heard = await sarvamTranscribe(blob, state.lang === "te" ? "te-IN" : "en-IN");
-      if (heard.text) send(heard.text); else { showHeard(""); toast(T("ఏమీ వినిపించలేదు", "I heard nothing"), false); }
+      state.sttErrors = 0;
+      if (gen !== state.gen) return;
+      setPhase("idle");
+      if (heard.text) send(heard.text); else nothingHeard();
     } catch (e) {
-      state.sttFailed = true;
-      refreshNet();
+      if (gen !== state.gen) return;
+      setPhase("idle");
       showHeard("");
-      toast(`${e.message} ${T("ఫోన్ వినికిడికి మారాను.", "Switched to the phone's recogniser.")}`, false);
-    } finally {
-      busy(false);
+      // a bad key or no credits: stop using Sarvam. A network blip: only after two in a row.
+      state.sttErrors = (state.sttErrors || 0) + 1;
+      if (e.code === "fatal" || state.sttErrors >= 2) {
+        state.sttFailed = true;
+        state.sttFatal = e.code === "fatal";
+        toast(`${e.message} ${T("ఫోన్ వినికిడికి మారాను.", "Switched to the phone's recogniser.")}`, false);
+      } else {
+        toast(`${e.message} ${T("మళ్ళీ చెప్పండి.", "Please say it again.")}`, false);
+      }
     }
   };
-  recorder.start();
-  setListening(true);
-  stopTimer = setTimeout(stopListening, 25000);
-  listenLevel(stream);
+  rec.start(250);
+  stopTimer = setTimeout(() => stopListening(), 15000);
+  listenLevel(stream, rec, hold);
 }
 
-// the orb follows the voice; recording stops ~1.2 s after speech ends
-function listenLevel(stream) {
+// The orb follows the voice. The vendor stands close to the phone, so their voice
+// is much louder than the market: the first 300 ms measure the background and only
+// sound well above it counts as speech. Recording stops ~1.4 s after they finish
+// (not in hold-to-talk, which stops on release), or after 6 s with no speech.
+function listenLevel(stream, rec, hold) {
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
   const analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
   ctx.createMediaStreamSource(stream).connect(analyser);
   const buf = new Uint8Array(analyser.fftSize);
-  let spoke = false, quietSince = performance.now();
+  const started = performance.now();
+  let floor = 0, samples = 0, threshold = 18, quietSince = started;
   const tick = () => {
-    if (!state.listening) { ctx.close(); return; }
+    if (!state.listening || rec.state === "inactive") { ctx.close().catch(() => {}); return; }
     analyser.getByteTimeDomainData(buf);
     let peak = 0;
     for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
     $("#mic").style.setProperty("--level", Math.min(1, peak / 64).toFixed(2));
     const now = performance.now();
-    if (peak > 18) { spoke = true; quietSince = now; }
-    if (spoke && now - quietSince > 1200) { stopListening(); ctx.close(); return; }
+    if (now - started < 300) {
+      floor += peak; samples += 1;
+      threshold = Math.min(60, Math.max(14, (floor / samples) * 2.2 + 6));
+    } else if (peak > threshold) {
+      rec.spoke = true; quietSince = now;
+    }
+    if (!hold && rec.spoke && now - quietSince > 1400) { stopListening(); return; }
+    if (!hold && !rec.spoke && now - started > 6000) { stopListening(); return; }
     requestAnimationFrame(tick);
   };
   tick();
 }
 
 function stopListening() {
-  if (recognizer) { recognizer.stop(); recognizer = null; }
-  if (nativeRecognizer()) nativeStop();
-  if (recorder && recorder.state !== "inactive") recorder.stop();
-  setListening(false);
+  if (state.phase !== "listening") return;
+  if (recorder && recorder.state !== "inactive") { recorder.stop(); return; } // onstop takes over
+  if (recognizer) { recognizer.stop(); return; }                               // onend takes over
+  if (nativeRecognizer() && state.nativeGen === state.gen) {
+    // Android hands back what it heard after stop(); wait for it, but not forever
+    const gen = state.gen;
+    setPhase("thinking");
+    nativeStop();
+    setTimeout(() => { if (gen === state.gen && state.phase === "thinking") { state.gen++; setPhase("idle"); showHeard(""); } }, 4000);
+    return;
+  }
+  state.gen++; // still starting up: cancel
+  setPhase("idle");
+  showHeard("");
 }
-$("#mic").addEventListener("click", () => (state.listening ? stopListening() : startListening()));
-$(".empty-orb").addEventListener("click", () => { if (!state.listening) startListening(); });
+
+// Tap: listen until the vendor stops talking. Press and hold: listen only while
+// held (best in a crowd: nobody else's voice is taken once the finger lifts).
+function micTap() {
+  if (state.phase === "thinking") { vibrate(4); return; }
+  if (state.phase === "listening") stopListening(); else startListening();
+}
+{
+  const mic = $("#mic");
+  let pressTimer = null, held = false;
+  mic.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    mic.setPointerCapture?.(e.pointerId);
+    held = false;
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => {
+      pressTimer = null;
+      if (state.phase === "idle") { held = true; startListening(true); }
+    }, 350);
+  });
+  mic.addEventListener("pointerup", () => {
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; micTap(); }
+    else if (held) { held = false; stopListening(); }
+  });
+  mic.addEventListener("pointercancel", () => {
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+    if (held) { held = false; stopListening(); }
+  });
+  mic.addEventListener("click", (e) => { if (e.detail === 0) micTap(); }); // keyboard / screen reader
+  mic.addEventListener("contextmenu", (e) => e.preventDefault());
+}
+$(".empty-orb").addEventListener("click", () => { if (state.phase === "idle") startListening(); });
 
 // ---------------------------------------------------------------- connectivity
 function refreshNet() {
@@ -624,7 +793,10 @@ function refreshNet() {
   $("#net-label").textContent = online ? "" : T("ఆఫ్‌లైన్", "Offline");
   $("#net").title = online ? "online" : "offline";
 }
-window.addEventListener("online", refreshNet);
+window.addEventListener("online", () => {
+  if (!state.sttFatal) { state.sttFailed = false; state.sttErrors = 0; } // back online: try Sarvam again
+  refreshNet();
+});
 window.addEventListener("offline", refreshNet);
 
 // ---------------------------------------------------------------- start

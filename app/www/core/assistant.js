@@ -109,6 +109,7 @@ export class Assistant {
     if (cmd.intent === "confirm") return this._confirm(vendor, cmd.payment, lang);
     if (cmd.intent === "query" && cmd.query) return this._query(vendor, cmd.query, lang);
     if (cmd.intent === "remove") return this._remove(vendor, cmd.removed, lang);
+    if (cmd.intent === "read_bill") return this._readBill(vendor, lang);
     if (cmd.intent === "price_only" && cmd.barePrice !== null) {
       return this._answerRate(vendor, cmd.barePrice, cmd.barePriceUnit, lang);
     }
@@ -306,6 +307,16 @@ export class Assistant {
       bill: draft.lines.length ? serializeBill(draft) : null,
       notes: [...notes, ...draft.warnings()],
     });
+  }
+
+  _readBill(vendor, lang) {
+    const draft = this.store.loadDraft(vendor);
+    if (!draft.lines.length) return reply("read_bill", "The bill is empty.", "బిల్లు ఖాళీ.", lang);
+    const en = draft.lines.map((l) => `${enName(l.item)} ${describeQty(l.qty, l.unit)} ₹${fmtMoney(l.amount)}.`);
+    const te = draft.lines.map((l) => `${teName(l.item)} ${teQty(l.qty, l.unit)} ${fmtMoney(l.amount)} రూపాయలు.`);
+    en.push(`Total ₹${fmtMoney(draft.payable)}.`);
+    te.push(`మొత్తం ${fmtMoney(draft.payable)} రూపాయలు.`);
+    return reply("read_bill", en.join(" "), te.join(" "), lang);
   }
 
   _remove(vendor, items, lang) {

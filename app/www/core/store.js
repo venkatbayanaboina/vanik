@@ -145,6 +145,17 @@ export class Store {
     return out;
   }
 
+  // ------------------------------------------------------------- vendor's vegetables
+
+  /** New vegetables and extra names the vendor added (see parser.setCustomItems). */
+  customItems(vendor) { return this._read(vendor).items || []; }
+
+  setCustomItems(vendor, list) {
+    const data = this._read(vendor);
+    data.items = list;
+    this._write(vendor, data);
+  }
+
   // ------------------------------------------------------------- session + log
 
   getSession(vendor) { return this._read(vendor).session || {}; }

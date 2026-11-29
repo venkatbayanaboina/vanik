@@ -19,6 +19,7 @@ export function runCase(c) {
   const problems = [];
   const check = (cond, msg) => { if (!cond) problems.push(msg); };
   if ("intent" in exp) check(r.intent === exp.intent, `intent ${r.intent} != ${exp.intent} (${r.en})`);
+  if ("reply_contains" in exp) check(`${r.en} ${r.te}`.includes(exp.reply_contains), `reply lacks ${exp.reply_contains}: ${r.en} / ${r.te}`);
   if ("ok" in exp) check(r.ok === exp.ok, `ok ${r.ok} != ${exp.ok} (${r.en})`);
   if ("lang" in exp) check(r.lang === exp.lang, `lang ${r.lang} != ${exp.lang}`);
   if ("lines" in exp) {

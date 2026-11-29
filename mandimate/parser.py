@@ -46,7 +46,7 @@ class Query:
 
 @dataclass
 class Command:
-    intent: str  # order | remove | confirm | cancel | query | price_only | unknown
+    intent: str  # order | remove | confirm | cancel | query | read_bill | price_only | unknown
     lines: list[ParsedLine] = field(default_factory=list)
     correction: bool = False
     add_more: bool = False
@@ -632,6 +632,16 @@ def parse(text: str) -> Command:
         if items:
             return Command("query", lang=lang, query=Query("item", day, items[0]))
         return Command("query", lang=lang, query=Query("total", day))
+
+    # "total entha?" / "bill malli cheppu": read the open bill back
+    if not items and not numbers and not payment and (
+        (_has(tokens, vocab.HOW_MUCH_WORDS) and _has(tokens, vocab.TOTAL_WORDS | vocab.BILL_WORDS))
+        or _has(tokens, vocab.REPEAT_WORDS)
+    ):
+        if _has(tokens, vocab.TODAY_WORDS | vocab.YESTERDAY_WORDS):  # "today's total": sales
+            day = "yesterday" if _has(tokens, vocab.YESTERDAY_WORDS) else "today"
+            return Command("query", lang=lang, query=Query("total", day))
+        return Command("read_bill", lang=lang)
 
     if _has(tokens, vocab.REMOVE_WORDS) and items and not numbers:
         return Command("remove", lang=lang, removed=items)
