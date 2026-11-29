@@ -1058,6 +1058,23 @@ export default {
    "మాత్రమే",
    "మార్చు"
   ],
+  "DAYS_WORDS": [
+   "days",
+   "rojula",
+   "rojulu",
+   "రోజులు"
+  ],
+  "DEAD_WORDS": [
+   "dead",
+   "pothaledu",
+   "povadamledu",
+   "povatledu",
+   "slow",
+   "stuck",
+   "కదలట్లేదు",
+   "పోవట్లేదు",
+   "పోవడంలేదు"
+  ],
   "DISCOUNT_WORDS": [
    "concession",
    "discount",
@@ -1095,6 +1112,21 @@ export default {
    "ఖర్చు",
    "పెట్టాను"
   ],
+  "EXPLAIN_WORDS": [
+   "details",
+   "ela",
+   "enduku",
+   "explain",
+   "how",
+   "reason",
+   "vivaram",
+   "why",
+   "ఎందుకు",
+   "ఎలా",
+   "కారణం",
+   "వివరం",
+   "వివరించు"
+  ],
   "FILLER_WORDS": [
    "amma garu",
    "and",
@@ -1121,6 +1153,17 @@ export default {
    "ఇవ్వు",
    "కావాలి",
    "మరియు"
+  ],
+  "GO_WORDS": [
+   "go",
+   "open",
+   "page",
+   "tab",
+   "teruvu",
+   "vellu",
+   "velu",
+   "తెరువు",
+   "వెళ్ళు"
   ],
   "HALF_WORDS": [
    "ara",
@@ -1149,6 +1192,12 @@ export default {
    "వందల",
    "వందలు"
   ],
+  "ITEMS_PAGE_WORDS": [
+   "items",
+   "products",
+   "sarukulu",
+   "సరుకులు"
+  ],
   "LAST_WORDS": [
    "aakhari",
    "chivari",
@@ -1157,6 +1206,14 @@ export default {
    "ఆఖరి",
    "చివరి",
    "చివరిది"
+  ],
+  "LOSS_WORDS": [
+   "loss",
+   "losses",
+   "nashtam",
+   "nastam",
+   "నష్టం",
+   "నష్టాలు"
   ],
   "MONTH_WORDS": [
    "month",
@@ -1315,6 +1372,14 @@ export default {
    "తీసేయ్",
    "వద్దు"
   ],
+  "REORDER_WORDS": [
+   "konali",
+   "refill",
+   "reorder",
+   "teppinchali",
+   "కొనాలి",
+   "తెప్పించాలి"
+  ],
   "REPEAT_WORDS": [
    "again",
    "chadavu",
@@ -1324,6 +1389,14 @@ export default {
    "చదువు",
    "మళ్లీ",
    "మళ్ళీ"
+  ],
+  "REPORT_WORDS": [
+   "lekkalu",
+   "report",
+   "reports",
+   "రిపోర్టు",
+   "రిపోర్ట్",
+   "లెక్కలు"
   ],
   "REST_WORDS": [
    "balance",
@@ -1336,6 +1409,19 @@ export default {
    "మిగతాది",
    "మిగిలింది",
    "మిగిలినది"
+  ],
+  "RUNNING_OUT_WORDS": [
+   "aipothundi",
+   "aipotunnayi",
+   "ayipotundi",
+   "ayipotunnayi",
+   "finished",
+   "finishing",
+   "khali",
+   "shortage",
+   "అయిపోతుంది",
+   "అయిపోతున్నాయి",
+   "ఖాళీ"
   ],
   "RUPEE_WORDS": [
    "rs",
@@ -1380,6 +1466,11 @@ export default {
    "వ్యాపారం",
    "సేల్",
    "సేల్స్"
+  ],
+  "SETTINGS_WORDS": [
+   "setting",
+   "settings",
+   "సెట్టింగ్స్"
   ],
   "SHOW_WORDS": [
    "choopinchu",
@@ -1451,6 +1542,12 @@ export default {
    "ముందులా",
    "వెనక్కి",
    "వెనక్కు"
+  ],
+  "VALUE_WORDS": [
+   "value",
+   "viluva",
+   "worth",
+   "విలువ"
   ],
   "WEEK_WORDS": [
    "vaaram",

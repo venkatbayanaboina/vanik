@@ -56,6 +56,13 @@ listens only while your finger is down.
 | Bill → **Share bill image** | a clean bill picture (with GST lines if on, and a UPI QR for any amount due) for WhatsApp |
 | Settings | UPI ID, GST (prices include GST; rate per item), app lock PIN, hands-free mode |
 
+| Reports → **Explain profit & loss** | a P&L statement (sales, discounts, cost of goods, profit on goods, each expense, net) and the reasons in plain Telugu/English: why a loss, what pushed profit up or down against the period before, items sold below cost, sales missing a cost price. Voice: "ఈ వారం లాభం ఎలా వచ్చింది", "నష్టం ఎందుకు" |
+| Items → **Stock analysis** | stock value at cost; running out (with days left); what to buy for the next 7 days (shareable list for the supplier); selling fastest; where the money is; not sold in 30 days; all stock; recent stock in. Voice: "స్టాక్ చూపించు", "స్టాక్ విలువ ఎంత", "ఏమి అయిపోతున్నాయి", "ఏమి కొనాలి", "బియ్యం ఇంకా ఎన్ని రోజులు", "ఏవి అమ్ముడుపోవట్లేదు" |
+| Credit → a customer | day by day: each bill (tap to open it) and payment, the balance after it and at the end of each day; bills still due (payments clear the oldest bill first). Voice: "రమేష్ ఖాతా చూపించు", "Ramesh baaki entha" |
+
+Pages by voice: "రిపోర్ట్ చూపించు", "సరుకులు page", "settings open", "అప్పులు చూపించు".
+Names match across scripts: "రమేష్" and "Ramesh" are the same customer.
+
 By voice too: "50 kilo biyyam vachindi kilo 45 Ravi nunchi appu" (stock in, on credit),
 "Ravi ki 1000 ichanu" (paid the supplier), "ee varam labham entha" (profit this week),
 "ekkuva ammudupoyindi edi" (best sellers), "biyyam stock entha", "ee nela entha ammanu".

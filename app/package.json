@@ -1,6 +1,6 @@
 {
   "name": "mandimate-app",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "MandiMate Android app: voice billing that works offline on the phone",
   "type": "module",

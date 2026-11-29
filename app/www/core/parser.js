@@ -490,12 +490,40 @@ export function parse(text) {
 
   const asks = hasAny(tokens, S.SALES_WORDS) || (hasAny(tokens, S.SHOW_WORDS) && hasAny(tokens, S.BILL_WORDS));
 
+  // stock questions: "stock viluva entha", "emi aipotunnayi", "emi konali", "tomato inka enni rojulu", "stock chupinchu"
+  if (!numbers.length && !(hasAny(tokens, S.PURCHASE_WORDS) && items.length)) {
+    const stockish = hasAny(tokens, S.STOCK_WORDS);
+    if (hasAny(tokens, S.RUNNING_OUT_WORDS)) return command("stock", { lang, query: { kind: "running_out" } });
+    if (hasAny(tokens, S.REORDER_WORDS)) return command("stock", { lang, query: { kind: "reorder" } });
+    if (hasAny(tokens, S.DEAD_WORDS) && !items.length) return command("stock", { lang, query: { kind: "dead" } });
+    if (stockish && hasAny(tokens, S.VALUE_WORDS)) return command("stock", { lang, query: { kind: "value" } });
+    if (items.length === 1 && hasAny(tokens, S.DAYS_WORDS)) return command("stock", { lang, query: { kind: "days_left", item: items[0] } });
+    if (stockish && items.length === 1) return command("stock", { lang, query: { kind: "item", item: items[0] } });
+    if (stockish) return command("stock", { lang, query: { kind: "page" } });
+    // moving around: "reports chupinchu", "sarukulu page", "settings open"
+    const go = hasAny(tokens, S.GO_WORDS) || hasAny(tokens, S.SHOW_WORDS);
+    if (go && hasAny(tokens, S.REPORT_WORDS)) return command("navigate", { lang, page: "book" });
+    if (go && hasAny(tokens, S.ITEMS_PAGE_WORDS)) return command("navigate", { lang, page: "prices" });
+    if (go && hasAny(tokens, S.SETTINGS_WORDS)) return command("navigate", { lang, page: "settings" });
+    if (go && hasAny(tokens, S.DUE_WORDS)) return command("navigate", { lang, page: "khata" });
+  }
+
+  // a customer's account: "Ramesh khata chupinchu", "రమేష్ బిల్లులు చూపించు" (before "save on a name")
+  if (hasAny(tokens, S.SHOW_WORDS) && !numbers.length && !items.length) {
+    const who = nameFrom(lexes);
+    if (who) return command("open_customer", { lang, customer: who });
+  }
+
   // analysis: "ee varam labham entha", "ekkuva ammudupoyindi edi", "biyyam stock entha"
   const period = hasAny(tokens, S.MONTH_WORDS) ? "month" : hasAny(tokens, S.WEEK_WORDS) ? "week"
     : hasAny(tokens, S.YESTERDAY_WORDS) ? "yesterday" : "today";
-  if (!numbers.length && !hasAny(tokens, S.PURCHASE_WORDS)) {
+  if (!numbers.length && !(hasAny(tokens, S.PURCHASE_WORDS) && items.length)) {
+    // "labham ela vachindi", "nashtam enduku", "explain profit": the reasons, not just the number
+    if (hasAny(tokens, S.LOSS_WORDS) || (hasAny(tokens, S.PROFIT_WORDS) && hasAny(tokens, S.EXPLAIN_WORDS))) {
+      return command("analysis", { lang, query: { kind: "explain", period } });
+    }
     if (hasAny(tokens, S.PROFIT_WORDS)) return command("analysis", { lang, query: { kind: "profit", period } });
-    if (hasAny(tokens, S.STOCK_WORDS)) return command("analysis", { lang, query: { kind: "stock", period, item: items[0] || null } });
+    if (hasAny(tokens, S.STOCK_WORDS)) return command("stock", { lang, query: { kind: items[0] ? "item" : "page", item: items[0] || null } });
     if (hasAny(tokens, S.TOP_WORDS) && !items.length) return command("analysis", { lang, query: { kind: "top", period } });
     if (asks && (period === "week" || period === "month")) return command("analysis", { lang, query: { kind: "sales", period } });
   }

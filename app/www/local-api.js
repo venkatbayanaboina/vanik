@@ -4,7 +4,7 @@
 import { F } from "./core/frac.js";
 import { Assistant, EXPENSE_LABEL, asDict, expenseCategory, salesSummary, serializeBill } from "./core/assistant.js";
 import { BillingError, Line, Rate, Unit, convertible, toBase } from "./core/billing.js";
-import { analyse } from "./core/analytics.js";
+import { accountTimeline, analyse, stockReport } from "./core/analytics.js";
 import { ITEMS, ITEMS_BY_KEY, nameProblem, normalise, setCustomItems } from "./core/parser.js";
 import { MemoryStorage, Store, addDays, istDate, istTime } from "./core/store.js";
 import { buildMessages, callModel, toCommands } from "./core/llm.js";
@@ -115,7 +115,7 @@ routes.push(
     if (!c) throw new HttpError(404, "no such customer");
     const bills = store.recentBills(VENDOR, 1000).filter((b) => b.customerId === c.id);
     const entries = store.ledger(VENDOR, c.id).map((e) => ({ ...e, time: istTime(new Date(e.at)), day: istDate(new Date(e.at)) }));
-    return { ...customerJson(c), entries: entries.reverse(),
+    return { ...customerJson(c), entries: entries.reverse(), timeline: accountTimeline(store, VENDOR, c.id),
       bills: bills.map((b) => ({ id: b.id, day: b.day, payable: b.bill.payable.toString(), payments: b.payments })) };
   }],
   ["POST", /^\/api\/customers$/, (_, b) => {
@@ -159,6 +159,7 @@ routes.push(
     .map((b) => ({ id: b.id, day: b.day, time: istTime(new Date(b.confirmedAt)), payable: b.payable, payment_mode: b.paymentMode,
       customer: b.customerId ? store.getCustomer(VENDOR, b.customerId)?.name || null : null,
       items: b.lines.map((l) => ITEMS_BY_KEY[l.item] || { english: l.item, telugu: l.item }) }))],
+  ["GET", /^\/api\/stock-report$/, () => stockReport(store, VENDOR)],
   ["GET", /^\/api\/stock$/, () => Object.fromEntries(Object.entries(store.stock(VENDOR)).map(([k, st]) => [k, stockJson(st)]))],
   ["PUT", /^\/api\/stock\/([a-z0-9_]+)$/, (m, b) => {
     if (!ITEMS_BY_KEY[m[1]]) throw new HttpError(404, "unknown item");

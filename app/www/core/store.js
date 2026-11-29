@@ -18,6 +18,28 @@ export function addDays(isoDay, n) {
   return d.toISOString().slice(0, 10);
 }
 
+// ---------------------------------------------------------------- names in two scripts
+// "రమేష్" and "Ramesh" are the same customer: both reduce to the consonant
+// skeleton "rms". Used only when the exact name is not found, and only when
+// exactly one customer matches.
+const TE_CONS = { "క": "k", "ఖ": "kh", "గ": "g", "ఘ": "gh", "ఙ": "n", "చ": "ch", "ఛ": "ch", "జ": "j", "ఝ": "jh", "ఞ": "n",
+  "ట": "t", "ఠ": "th", "డ": "d", "ఢ": "dh", "ణ": "n", "త": "t", "థ": "th", "ద": "d", "ధ": "dh", "న": "n", "ప": "p",
+  "ఫ": "ph", "బ": "b", "భ": "bh", "మ": "m", "య": "y", "ర": "r", "ఱ": "r", "ల": "l", "ళ": "l", "వ": "v", "శ": "sh",
+  "ష": "sh", "స": "s", "హ": "h" };
+const TE_VOW = { "అ": "a", "ఆ": "aa", "ఇ": "i", "ఈ": "ii", "ఉ": "u", "ఊ": "uu", "ఋ": "ru", "ఎ": "e", "ఏ": "e", "ఐ": "ai",
+  "ఒ": "o", "ఓ": "o", "ఔ": "au", "ా": "aa", "ి": "i", "ీ": "ii", "ు": "u", "ూ": "uu", "ృ": "ru", "ె": "e", "ే": "e",
+  "ై": "ai", "ొ": "o", "ో": "o", "ౌ": "au", "ం": "m", "ః": "h", "్": "" };
+export function nameSkeleton(name) {
+  let latin = "";
+  for (const ch of String(name || "").normalize("NFC").toLowerCase()) {
+    if (TE_CONS[ch]) latin += TE_CONS[ch];
+    else if (ch in TE_VOW) latin += TE_VOW[ch];
+    else latin += ch;
+  }
+  return latin.replace(/[^a-z]/g, "").replace(/w/g, "v").replace(/z/g, "j").replace(/[aeiouh]/g, "")
+    .replace(/m(?=[kgcjtd])/g, "n").replace(/(.)\1+/g, "$1"); // ం before క/గ/చ/జ/ట/డ sounds as n
+}
+
 /** In-memory stand-in for localStorage (tests, or when storage is blocked). */
 export class MemoryStorage {
   constructor() { this.map = new Map(); }
@@ -282,6 +304,16 @@ export class Store {
     data.customers ||= {};
     const found = Object.values(data.customers).find((c) =>
       c.name.toLowerCase() === key || (c.aliases || []).some((a) => a.toLowerCase() === key));
+    if (!found) {
+      const skel = nameSkeleton(clean);
+      const alike = skel.length >= 2 ? Object.values(data.customers).filter((c) => (c.kind || "customer") === kind
+        && [c.name, ...(c.aliases || [])].some((n) => nameSkeleton(n) === skel)) : [];
+      if (alike.length === 1) {
+        const c = alike[0];
+        if (!(c.aliases || []).includes(clean)) { (c.aliases ||= []).push(clean); this._write(vendor, data); }
+        return c;
+      }
+    }
     if (found || !create) return found || null;
     const id = `c${(data.nextCustomerId ||= 1)}`;
     data.nextCustomerId += 1;

@@ -54,8 +54,12 @@ Actions (use only these):
    "50 kilo biyyam vachindi kilo 45 Ravi nunchi appu". Never a sale.
 {"op":"expense","amount":"<n>","category":"rent|electricity|transport|salary|food|stock|other","note":"<words>","mode":"cash|upi"}
    money the SHOPKEEPER paid out ("current bill 500 kattanu", "adde 3000"). Paying a supplier: note = supplier name.
-{"op":"analysis","kind":"profit|top|stock|sales","period":"today|yesterday|week|month","item":"<key>"|null}
-   questions about the business: profit, best sellers, stock left, sales of a week/month.
+{"op":"analysis","kind":"profit|explain|top|sales","period":"today|yesterday|week|month","item":"<key>"|null}
+   questions about the business: profit, explain profit/loss ("why a loss?", "labham ela"), best sellers, sales of a week/month.
+{"op":"stock","kind":"page|value|running_out|reorder|dead|days_left|item","item":"<key>"|null}
+   stock questions: stock worth, what is running out, what to buy, what is not selling, how many days an item lasts.
+{"op":"navigate","page":"bill|book|stock|khata|prices|settings"}   open a screen (book = reports, khata = credit, prices = items)
+{"op":"open_customer","customer":"<name>"}     show a customer's account and bills
 {"op":"clear_bill"}                            cancel / clear the whole bill
 {"op":"save_bill","customer":"<name>"|null,"payments":[{"mode":"cash|upi|credit","amount":"<number>"}],"rest":"cash|upi|credit"|null}
    - payments = parts said WITH an amount. rest = how the remaining (or whole) amount is paid.
@@ -253,8 +257,17 @@ export function toCommands(json, text) {
       commands.push(base("expense", { amount: amount.toString(), note: String(a.note || "").slice(0, 60),
         category: ["rent", "electricity", "transport", "salary", "food", "stock", "other"].includes(a.category) ? a.category : null,
         payment: a.mode === "upi" ? "upi" : "cash" }));
+    } else if (a.op === "stock") {
+      if (!["page", "value", "running_out", "reorder", "dead", "days_left", "item"].includes(a.kind)) return null;
+      commands.push(base("stock", { query: { kind: a.kind, item: ITEMS_BY_KEY[a.item] ? a.item : null } }));
+    } else if (a.op === "navigate") {
+      if (!["bill", "book", "stock", "khata", "prices", "settings"].includes(a.page)) return null;
+      commands.push(base("navigate", { page: a.page }));
+    } else if (a.op === "open_customer") {
+      if (!a.customer) return null;
+      commands.push(base("open_customer", { customer: String(a.customer).trim().slice(0, 40) }));
     } else if (a.op === "analysis") {
-      if (!["profit", "top", "stock", "sales"].includes(a.kind)) return null;
+      if (!["profit", "explain", "top", "stock", "sales"].includes(a.kind)) return null;
       commands.push(base("analysis", { query: { kind: a.kind, period: ["today", "yesterday", "week", "month"].includes(a.period) ? a.period : "today",
         item: ITEMS_BY_KEY[a.item] ? a.item : null } }));
     } else if (a.op === "price_query") {

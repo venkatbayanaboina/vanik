@@ -94,7 +94,29 @@
       <div id="khata-body"></div>
     </section>
 
+    <section class="view" id="view-stock" aria-label="Stock">
+      <div class="daybar">
+        <div class="seg" role="group" aria-label="Items or stock">
+          <button type="button" data-goto="prices" data-te="సరుకులు" data-en="Items">సరుకులు</button>
+          <button type="button" data-goto="stock" data-te="స్టాక్ విశ్లేషణ" data-en="Stock analysis">స్టాక్ విశ్లేషణ</button>
+        </div>
+      </div>
+      <div class="hero">
+        <div class="eyebrow" data-te="నిల్వ విలువ (కొన్న ధరకు)" data-en="Stock value (at cost)">నిల్వ విలువ (కొన్న ధరకు)</div>
+        <div class="amount-xl"><span class="cur">₹</span><span id="stock-total">0</span></div>
+        <div class="hero-sub" id="stock-sub"></div>
+      </div>
+      <div class="tiles" id="stock-tiles"></div>
+      <div id="stock-body"></div>
+    </section>
+
     <section class="view" id="view-prices" aria-label="Items">
+      <div class="daybar">
+        <div class="seg" role="group" aria-label="Items or stock">
+          <button type="button" data-goto="prices" data-te="సరుకులు" data-en="Items">సరుకులు</button>
+          <button type="button" data-goto="stock" data-te="స్టాక్ విశ్లేషణ" data-en="Stock analysis">స్టాక్ విశ్లేషణ</button>
+        </div>
+      </div>
       <div class="hero">
         <div class="eyebrow" data-te="సరుకులు, ధరలు" data-en="Items and prices">సరుకులు, ధరలు</div>
       </div>

@@ -7,7 +7,7 @@ import { F, Frac } from "./frac.js";
 import { Bill, BillingError, Line, Rate, Unit, convertible, describeQty, fmtMoney, fmtQty, toBase } from "./billing.js";
 import { ITEMS_BY_KEY, parse } from "./parser.js";
 import { addDays, istTime } from "./store.js";
-import { analyse } from "./analytics.js";
+import { analyse, stockReport } from "./analytics.js";
 
 const PAYMENT_TE = { cash: "నగదు", upi: "యూపీఐ", credit: "అప్పు" };
 const PAYMENT_EN = { cash: "cash", upi: "UPI", credit: "credit" };
@@ -87,6 +87,55 @@ export function asDict(r) {
     bill: r.bill, notes: r.notes, query: r.query, awaiting_rate: r.awaiting_rate,
     saved_bill_id: r.saved_bill_id, payments: r.payments || null, customer: r.customer || null,
   };
+}
+
+/**
+ * Profit and loss in plain sentences (Telugu and English): how the profit was
+ * made, what pulled it up or down against the period before, what sold below
+ * cost, and what is missing from the count.
+ */
+export function explainProfit(a) {
+  const p = a.pnl;
+  const P = { today: ["Today", "ఈరోజు"], yesterday: ["Yesterday", "నిన్న"], week: ["These 7 days", "ఈ 7 రోజుల్లో"], month: ["This month", "ఈ నెల"] }[a.period] || ["", ""];
+  const r = (v) => fmtMoney(F(v).round(0));
+  const en = [], te = [];
+  if (!a.bills) return { en: [`${P[0]}: no sales yet.`], te: [`${P[1]} అమ్మకాలు లేవు.`] };
+  en.push(`${P[0]} you sold ₹${r(p.sales)}${F(p.discount).gt(0) ? ` (after ₹${r(p.discount)} discount)` : ""}. The goods cost you ₹${r(p.cost_of_goods)}, so the profit on goods is ₹${r(p.gross_profit)}${p.margin != null ? ` (${p.margin}% margin)` : ""}.`);
+  te.push(`${P[1]} ${r(p.sales)} రూపాయల అమ్మకాలు${F(p.discount).gt(0) ? ` (${r(p.discount)} తగ్గింపు తర్వాత)` : ""}. ఆ సరుకు కొన్న ధర ${r(p.cost_of_goods)}, కాబట్టి సరుకు మీద లాభం ${r(p.gross_profit)} రూపాయలు${p.margin != null ? ` (${p.margin}% మార్జిన్)` : ""}.`);
+  const cats = Object.entries(p.expenses_by_category).slice(0, 3);
+  const netNeg = F(p.net).lt(0);
+  if (F(p.expenses).gt(0)) {
+    en.push(`Expenses were ₹${r(p.expenses)}${cats.length ? ` (${cats.map(([k, v]) => `${EXPENSE_LABEL[k]?.[0] || k} ₹${r(v)}`).join(", ")})` : ""}, leaving a net ${netNeg ? "loss" : "profit"} of ₹${r(F(p.net).lt(0) ? F(0).sub(F(p.net)) : p.net)}.`);
+    te.push(`ఖర్చులు ${r(p.expenses)}${cats.length ? ` (${cats.map(([k, v]) => `${EXPENSE_LABEL[k]?.[1] || k} ${r(v)}`).join(", ")})` : ""}, కాబట్టి నికర ${netNeg ? "నష్టం" : "లాభం"} ${r(F(p.net).lt(0) ? F(0).sub(F(p.net)) : p.net)} రూపాయలు.`);
+    if (netNeg) {
+      en.push(`The loss is because expenses (₹${r(p.expenses)}) were more than the profit on goods (₹${r(p.gross_profit)}).`);
+      te.push(`నష్టానికి కారణం: ఖర్చులు (${r(p.expenses)}) సరుకు మీద లాభం (${r(p.gross_profit)}) కంటే ఎక్కువ.`);
+    }
+  } else {
+    en.push("No expenses were recorded, so this is also the net profit.");
+    te.push("ఖర్చులు రాయలేదు, కాబట్టి ఇదే నికర లాభం.");
+  }
+  const ch = F(p.profit_change);
+  if (a.previous.bills && !ch.eq(0)) {
+    const up = ch.gt(0);
+    const why = (up ? p.up : p.down).slice(0, 2);
+    en.push(`Profit is ${up ? "up" : "down"} ₹${r(up ? ch : F(0).sub(ch))} from before${why.length ? `, mainly ${why.map((d) => `${d.english} ${F(d.change).gt(0) ? "+" : "−"}₹${r(F(d.change).gt(0) ? d.change : F(0).sub(F(d.change)))}`).join(", ")}` : ""}.`);
+    te.push(`ముందుతో పోలిస్తే లాభం ${r(up ? ch : F(0).sub(ch))} రూపాయలు ${up ? "పెరిగింది" : "తగ్గింది"}${why.length ? `, ముఖ్యంగా ${why.map((d) => `${d.telugu} ${F(d.change).gt(0) ? "+" : "−"}${r(F(d.change).gt(0) ? d.change : F(0).sub(F(d.change)))}`).join(", ")}` : ""}.`);
+  }
+  for (const l of p.loss_items.slice(0, 3)) {
+    en.push(`${l.english} lost ₹${r(l.loss)}: sold at about ₹${r(l.sell)}/${l.unit} but cost ₹${r(l.cost)}/${l.unit}. Raise its price.`);
+    te.push(`${l.telugu} మీద ${r(l.loss)} రూపాయల నష్టం: ${l.unit} ${r(l.sell)}కి అమ్మారు, కానీ కొన్నది ${r(l.cost)}. ధర పెంచండి.`);
+  }
+  if (p.low_margin.length) {
+    en.push(`Very small margin (under 10%): ${p.low_margin.map((i) => `${i.english} ${i.margin}%`).join(", ")}.`);
+    te.push(`చాలా తక్కువ మార్జిన్ (10% లోపు): ${p.low_margin.map((i) => `${i.telugu} ${i.margin}%`).join(", ")}.`);
+  }
+  if (F(p.uncosted_sales).gt(0)) {
+    const names = p.uncosted_items.slice(0, 4);
+    en.push(`₹${r(p.uncosted_sales)} of sales (${names.map((i) => i.english).join(", ")}) have no cost price, so they are not counted in profit.`);
+    te.push(`${r(p.uncosted_sales)} రూపాయల అమ్మకాలకు (${names.map((i) => i.telugu).join(", ")}) కొన్న ధర లేదు, అవి లాభంలో లెక్కలోకి రాలేదు.`);
+  }
+  return { en, te };
 }
 
 const rupee = (s) => (String(s).startsWith("-") ? `−₹${String(s).slice(1)}` : `₹${s}`);
@@ -252,6 +301,11 @@ export class Assistant {
       return reply("analysis", `${P[0]} best sellers: ${top.map((i) => `${i.english} ₹${i.revenue} (${i.qty_label})`).join(", ")}.`,
         `${P[1]} ఎక్కువ అమ్మినవి: ${top.map((i) => `${i.telugu} ${i.revenue} రూపాయలు`).join(", ")}.`, lang, { query: { kind: "top", period: a.period } });
     }
+    if (q.kind === "explain") {
+      const x = explainProfit(a);
+      return reply("analysis", x.en.join(" "), x.te.join(" "), lang, { query: { kind: "explain", period: a.period },
+        short_en: x.en.slice(0, 2).join(" "), short_te: x.te.slice(0, 2).join(" ") });
+    }
     if (q.kind === "profit") {
       const partial = a.cost_coverage < 100;
       return reply("analysis",
@@ -263,6 +317,43 @@ export class Assistant {
     }
     return reply("analysis", `${P[0]}: ${plural(a.bills, "bill")}, sales ₹${a.revenue}${change(a.change.revenue, true)}, average bill ₹${a.avg_bill}.`,
       `${P[1]}: ${teBills(a.bills)}, అమ్మకాలు ${a.revenue} రూపాయలు${change(a.change.revenue, false)}.`, lang, { query: { kind: "sales", period: a.period } });
+  }
+
+  /** Answers about stock; the screen opens the Stock page alongside. */
+  _stock(vendor, q, lang) {
+    const r = stockReport(this.store, vendor);
+    const extra = { query: { kind: "stock", view: q.kind, item: q.item || null } };
+    const list = (rows, f) => rows.slice(0, 4).map(f).join(", ");
+    const U = (row) => (lang === "te" ? { kg: "కిలో", L: "లీటర్", pcs: "", bunches: "కట్టలు", packets: "ప్యాకెట్లు" }[row.unit] ?? row.unit : row.unit);
+    if (!r.items) return reply("stock", "No stock recorded yet. Say: \"50 kilo rice came, 45 a kilo\".", "ఇంకా నిల్వ రాయలేదు. చెప్పండి: \"50 కిలో బియ్యం వచ్చింది, కిలో 45\".", lang, { ...extra, ok: false });
+    if (q.kind === "value") {
+      return reply("stock", `Stock worth ₹${fmtMoney(F(r.value).round(0))} at cost, ${plural(r.items, "item")}${F(r.dead_value).gt(0) ? `; ₹${fmtMoney(F(r.dead_value).round(0))} of it is not selling` : ""}.`,
+        `కొన్న ధరకు నిల్వ విలువ ${fmtMoney(F(r.value).round(0))} రూపాయలు, ${r.items} సరుకులు${F(r.dead_value).gt(0) ? `; అందులో ${fmtMoney(F(r.dead_value).round(0))} అమ్ముడుపోవట్లేదు` : ""}.`, lang, extra);
+    }
+    if (q.kind === "running_out") {
+      if (!r.running_out.length) return reply("stock", "Nothing is running out.", "ఏదీ అయిపోవట్లేదు.", lang, extra);
+      return reply("stock", `Running out: ${list(r.running_out, (x) => `${x.english} ${x.qty} ${x.unit}${x.days_left != null ? ` (${x.days_left} days)` : ""}`)}.`,
+        `అయిపోతున్నవి: ${list(r.running_out, (x) => `${x.telugu} ${x.qty} ${U(x)}${x.days_left != null ? ` (${x.days_left} రోజులు)` : ""}`)}.`, lang, extra);
+    }
+    if (q.kind === "reorder") {
+      if (!r.reorder.length) return reply("stock", "Nothing needs reordering for the next 7 days.", "వచ్చే 7 రోజులకు ఏమీ కొనాల్సిన అవసరం లేదు.", lang, extra);
+      return reply("stock", `For the next 7 days, buy: ${list(r.reorder, (x) => `${x.english} ${x.reorder} ${x.unit}`)}.`,
+        `వచ్చే 7 రోజులకు కొనాల్సినవి: ${list(r.reorder, (x) => `${x.telugu} ${x.reorder} ${U(x)}`)}.`, lang, extra);
+    }
+    if (q.kind === "dead") {
+      if (!r.dead.length) return reply("stock", "Everything in stock sold in the last 30 days.", "నిల్వలో ఉన్నవన్నీ 30 రోజుల్లో అమ్ముడుపోయాయి.", lang, extra);
+      return reply("stock", `Not sold in 30 days: ${list(r.dead, (x) => `${x.english} ${x.qty} ${x.unit}`)}.`,
+        `30 రోజుల్లో అమ్ముడుపోనివి: ${list(r.dead, (x) => `${x.telugu} ${x.qty} ${U(x)}`)}.`, lang, extra);
+    }
+    if (q.kind === "days_left" || q.kind === "item") {
+      const x = r.all.find((row) => row.item === q.item);
+      if (!x) return reply("stock", `No stock recorded for ${enName(q.item)}.`, `${teName(q.item)} నిల్వ రాయలేదు.`, lang, { ...extra, ok: false });
+      const days = x.days_left != null ? ` That is about ${x.days_left} days at ${x.per_day} ${x.unit} a day.` : x.status === "dead" ? " It has not sold in 30 days." : "";
+      const daysTe = x.days_left != null ? ` రోజుకు ${x.per_day} ${U(x)} చొప్పున సుమారు ${x.days_left} రోజులు వస్తుంది.` : x.status === "dead" ? " 30 రోజులుగా అమ్ముడుపోలేదు." : "";
+      return reply("stock", `${x.english}: ${x.qty} ${x.unit} in stock.${days}`, `${x.telugu}: ${x.qty} ${U(x)} నిల్వ ఉంది.${daysTe}`, lang, extra);
+    }
+    return reply("stock", `Stock worth ₹${fmtMoney(F(r.value).round(0))}. ${r.out + r.low ? `${r.out + r.low} running low.` : "Nothing running low."}`,
+      `నిల్వ విలువ ${fmtMoney(F(r.value).round(0))} రూపాయలు. ${r.out + r.low ? `${r.out + r.low} సరుకులు తక్కువ.` : "ఏదీ తక్కువ లేదు."}`, lang, extra);
   }
 
   _priceQuery(vendor, item, lang) {
@@ -282,7 +373,19 @@ export class Assistant {
   _dispatch(cmd, vendor) {
     const lang = cmd.lang;
     if (cmd.intent === "undo") return this._undo(vendor, lang);
+    if (cmd.intent === "open_customer") {
+      const who = this.store.customerByName(vendor, cmd.customer, false);
+      if (!who) return reply("open_customer", `I have no customer called ${cmd.customer}.`, `${cmd.customer} అనే కస్టమర్ లేరు.`, lang, { ok: false });
+      const owes = this.store.balance(vendor, who.id);
+      return reply("open_customer", `${who.name} owes ₹${fmtMoney(owes)}.`, `${who.name} బాకీ ${fmtMoney(owes)} రూపాయలు.`, lang,
+        { query: { kind: "customer", id: who.id } });
+    }
     if (cmd.intent === "purchase") return this._purchase(vendor, cmd, lang);
+    if (cmd.intent === "stock") return this._stock(vendor, cmd.query, lang);
+    if (cmd.intent === "navigate") {
+      const names = { book: ["Reports", "రిపోర్ట్"], prices: ["Items", "సరుకులు"], stock: ["Stock", "స్టాక్"], khata: ["Credit", "అప్పులు"], settings: ["Settings", "సెట్టింగ్స్"] }[cmd.page] || ["", ""];
+      return reply("navigate", `Opening ${names[0]}.`, `${names[1]} తెరుస్తున్నాను.`, lang, { query: { kind: "navigate", page: cmd.page } });
+    }
     if (cmd.intent === "expense") return this._expense(vendor, cmd, lang);
     if (cmd.intent === "analysis") return this._analysis(vendor, cmd.query, lang);
     if (cmd.intent === "discount") return this._discount(vendor, cmd.discount, lang);
@@ -660,7 +763,7 @@ export class Assistant {
       if (who) {
         const owes = this.store.balance(vendor, who.id);
         return reply("query", `${who.name} owes ₹${fmtMoney(owes)}.`, `${who.name} బాకీ ${fmtMoney(owes)} రూపాయలు.`, lang,
-          { query: { kind: "due", customer: who.name, balance: fmtMoney(owes) } });
+          { query: { kind: "due", customer: who.name, id: who.id, balance: fmtMoney(owes) } });
       }
     }
     const dues = this.store.dues(vendor).filter((d) => d.balance.gt(0));

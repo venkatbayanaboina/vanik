@@ -834,6 +834,54 @@ PROFIT_WORDS = {
     "sampadana",
     "సంపాదన",
 }
+EXPLAIN_WORDS = {
+    "explain",
+    "why",
+    "how",
+    "reason",
+    "details",
+    "ela",
+    "enduku",
+    "vivaram",
+    "ఎలా",
+    "ఎందుకు",
+    "వివరం",
+    "వివరించు",
+    "కారణం",
+}
+LOSS_WORDS = {"loss", "losses", "nashtam", "nastam", "నష్టం", "నష్టాలు"}
+# stock analytics and moving between pages (phone app)
+VALUE_WORDS = {"value", "worth", "viluva", "విలువ"}
+RUNNING_OUT_WORDS = {
+    "aipothundi",
+    "ayipotundi",
+    "aipotunnayi",
+    "ayipotunnayi",
+    "అయిపోతుంది",
+    "అయిపోతున్నాయి",
+    "finishing",
+    "finished",
+    "khali",
+    "ఖాళీ",
+    "shortage",
+}
+REORDER_WORDS = {"reorder", "konali", "కొనాలి", "teppinchali", "తెప్పించాలి", "refill"}
+DAYS_WORDS = {"rojulu", "రోజులు", "days", "rojula"}
+DEAD_WORDS = {
+    "dead",
+    "slow",
+    "stuck",
+    "povatledu",
+    "povadamledu",
+    "pothaledu",
+    "పోవట్లేదు",
+    "పోవడంలేదు",
+    "కదలట్లేదు",
+}
+REPORT_WORDS = {"report", "reports", "రిపోర్ట్", "రిపోర్టు", "lekkalu", "లెక్కలు"}
+ITEMS_PAGE_WORDS = {"items", "sarukulu", "సరుకులు", "products"}
+SETTINGS_WORDS = {"settings", "setting", "సెట్టింగ్స్"}
+GO_WORDS = {"open", "page", "tab", "vellu", "velu", "వెళ్ళు", "go", "తెరువు", "teruvu"}
 WEEK_WORDS = {"week", "weekly", "varam", "vaaram", "వారం"}
 MONTH_WORDS = {"month", "monthly", "nela", "నెల"}
 TOP_WORDS = {"most", "top", "best", "ekkuva", "ఎక్కువ", "ఎక్కువగా", "highest"}

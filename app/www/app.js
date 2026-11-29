@@ -2,6 +2,7 @@
 // Sarvam or the phone itself (voice.js). Visual language: few words, big numbers,
 // a picture for every vegetable, motion that confirms what happened.
 import { exportNotebook, localApi, previewLine, resetUnderstanding } from "./local-api.js";
+import { explainProfit } from "./core/assistant.js";
 import {
   VoiceError, deviceSpeak, isNative, nativeListen, nativeRecognizer, nativeStop,
   MAX_SECONDS, installVoices, sarvamKey, startCapture, sarvamReady, sarvamSpeak, sarvamTranscribe, setSarvamKey, stopSpeaking,
@@ -69,6 +70,7 @@ const nameOf = (line) => (state.lang === "te" ? line.telugu : line.english);
 function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null) continue; // optional props
     if (k === "class") el.className = v;
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (k in el && k !== "style") el[k] = v;
@@ -124,6 +126,7 @@ $$(".seg [data-lang]").forEach((b) => b.addEventListener("click", () => {
   if (state.view === "book") loadNotebook();
   if (state.view === "prices") loadPrices();
   if (state.view === "khata") loadKhata();
+  if (state.view === "stock") loadStock();
 }));
 
 // ---------------------------------------------------------------- toast
@@ -284,7 +287,7 @@ function handleResult(r) {
     renderBill(r.bill);
     // the screen already shows the bill: only surface questions, notes and problems
     const ask = (r.awaiting_rate || []).length || !r.ok
-      || ["query", "cancel", "read_bill", "ask", "unclear", "customer_payment", "undo", "discount", "price_query",
+      || ["query", "cancel", "read_bill", "ask", "unclear", "customer_payment", "undo", "discount", "price_query", "open_customer", "stock",
         "purchase", "expense", "analysis"].includes(r.intent);
     if (ask) toast(text, r.ok, r.intent === "ask" ? 6000 : 3200);
     else if (r.notes?.length) toast(r.notes[0], true);
@@ -298,9 +301,16 @@ function handleResult(r) {
     Promise.resolve(spoken).then(() => { if (state.phase === "idle") startListening(); });
   }
   if (r.intent === "customer_payment" && r.ok) go("khata");
-  if (r.intent === "query" && r.ok && r.query?.kind === "due") go("khata");
+  if (r.intent === "stock") go("stock", r.query?.view);
+  else if (r.intent === "navigate" && r.ok) go(r.query.page);
+  else if (r.ok && r.query?.id && (r.intent === "open_customer" || r.query.kind === "due")) { go("khata"); openCustomer(r.query.id); }
+  else if (r.intent === "query" && r.ok && r.query?.kind === "due") go("khata");
   else if (r.intent === "query" && r.ok) { state.period = "today"; go("book"); }
-  else if (r.intent === "analysis" && r.ok && r.query?.kind !== "stock") {
+  else if (r.intent === "analysis" && r.ok && r.query?.kind === "explain") {
+    state.period = { week: "week", month: "month" }[r.query?.period] || "today";
+    go("book");
+    api(`/api/analysis?period=${state.period}`).then(openPnl);
+  } else if (r.intent === "analysis" && r.ok && r.query?.kind !== "stock") {
     state.period = { week: "week", month: "month" }[r.query?.period] || "today";
     go("book");
   } else if (["purchase", "expense"].includes(r.intent) && state.view === "book") loadNotebook();
@@ -338,21 +348,27 @@ function celebrate(amount, id, payments = null, customer = null) {
 $("#success").addEventListener("click", () => { $("#success").hidden = true; });
 
 // ---------------------------------------------------------------- sheets
-let sheetClose = null;
+let sheetClose = null, sheetHideTimer = null, sheetKey = null;
 function openSheet(title, ...parts) {
   const content = parts.filter((p) => p != null && p !== false); // optional rows are passed as null
   const wrap = $("#sheet");
   $("#sheet-body").replaceChildren(h("h3", { id: "sheet-title", class: content[0]?.classList?.contains("editor-head") ? "sr" : "" }, title), ...content);
+  // a sheet opened right after another closes must not be hidden by that close
+  clearTimeout(sheetHideTimer);
+  if (sheetKey) document.removeEventListener("keydown", sheetKey);
   wrap.hidden = false;
   requestAnimationFrame(() => wrap.classList.add("open"));
   const close = () => {
+    if (sheetClose !== close) return; // an older sheet's close: this one has been replaced
     wrap.classList.remove("open");
-    setTimeout(() => { wrap.hidden = true; }, 380);
+    sheetHideTimer = setTimeout(() => { wrap.hidden = true; }, 380);
     document.removeEventListener("keydown", onKey);
+    sheetKey = null;
     sheetClose = null;
   };
   const onKey = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
+  sheetKey = onKey;
   sheetClose = close;
   setTimeout(() => $("#sheet-body input")?.focus(), 420);
   return close;
@@ -421,7 +437,7 @@ $("#open-keys").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------- saving with a name / split
-const APP_VERSION = "0.8.0";
+const APP_VERSION = "0.9.0";
 const MODE_LABEL = (m) => T(...(PAY[m] || [m, m]));
 
 async function confirmWith(body) {
@@ -536,15 +552,31 @@ async function openCustomer(id) {
   const remind = () => shareText(T(
     `నమస్తే ${c.name} గారు, ${state.settings.shopName || "మా షాప్"}లో మీ బాకీ ₹${fmt(c.balance)}. దయచేసి కట్టండి.`,
     `Hello ${c.name}, your pending amount at ${state.settings.shopName || "our shop"} is ₹${fmt(c.balance)}. Kindly pay.`), c.phone);
-  const history = c.entries.map((e) => {
-    const plus = e.kind === "credit" || e.kind === "purchase";
-    const title = e.kind === "credit" ? `${T("అప్పు", "Credit")}${e.billId ? `  ·  ${T("బిల్లు", "bill")} #${e.billId}` : ""}`
-      : e.kind === "purchase" ? T("సరుకు అప్పు మీద", "Stock on credit")
-        : e.kind === "paid_out" ? `${T("ఇచ్చారు", "Paid")}  ·  ${MODE_LABEL(e.mode || "cash")}` : `${T("జమ", "Paid")}  ·  ${MODE_LABEL(e.mode || "cash")}`;
-    return h("div", { class: "row" },
-      h("div", { class: "row-main" }, h("div", { class: "row-title" }, title), h("div", { class: "row-sub" }, `${e.day}  ${e.time}`)),
-      h("div", { class: `row-amt ${plus ? "due" : "settled"}` }, `${plus ? "+" : "−"}₹${fmt(e.amount)}`));
-  });
+  // Day by day: what was added or paid, the balance at the end of each day, and
+  // every credit bill opens on tap. "Still due" comes from paying oldest first.
+  const dayLabel = (d) => {
+    const wd = WEEKDAY[state.lang][new Date(`${d}T00:00:00Z`).getUTCDay()];
+    return d === todayIso() ? T("ఈరోజు", "Today") : `${wd} ${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
+  };
+  const history = c.timeline.days.map((d) => h("div", { class: "day-block" },
+    h("div", { class: "day-head" }, h("span", {}, dayLabel(d.day)),
+      h("span", {}, T("ఆ రోజు బాకీ ", "Balance "), h("b", { class: Number(d.balance) > 0 ? "due" : "settled" }, `₹${fmt(d.balance)}`))),
+    h("div", { class: "card" }, d.entries.map((e) => {
+      const plus = e.kind === "credit" || e.kind === "purchase";
+      const what = e.items ? e.items.map((i) => (state.lang === "te" ? i.telugu : i.english)).join(", ") : "";
+      const title = e.kind === "credit" ? `${T("బిల్లు", "Bill")} #${e.billId}${what ? ` · ${what}` : ""}`
+        : e.kind === "purchase" ? T("సరుకు అప్పు మీద", "Stock on credit")
+          : e.kind === "paid_out" ? `${T("ఇచ్చారు", "Paid")} · ${MODE_LABEL(e.mode || "cash")}` : `${T("జమ", "Paid")} · ${MODE_LABEL(e.mode || "cash")}`;
+      const sub = [e.time, plus && e.left != null ? (Number(e.left) > 0 ? T(`ఇంకా ₹${fmt(e.left)} రావాలి`, `₹${fmt(e.left)} still due`) : T("పూర్తిగా కట్టారు", "fully paid")) : "",
+        `${T("తర్వాత బాకీ", "after")} ₹${fmt(e.balance)}`].filter(Boolean).join(" · ");
+      const open = e.billId ? () => openBill(e.billId) : null;
+      return h(open ? "button" : "div", { type: open ? "button" : undefined, class: "row", onclick: open || undefined },
+        h("div", { class: "row-main" }, h("div", { class: "row-title" }, title), h("div", { class: "row-sub" }, sub)),
+        h("div", { class: `row-amt ${plus ? "due" : "settled"}` }, `${plus ? "+" : "−"}₹${fmt(e.amount)}`),
+        open ? h("span", { class: "chev", "aria-hidden": "true" }, "›") : null);
+    }))));
+  const unpaidAll = c.timeline.unpaid.filter((u) => u.billId);
+  const unpaid = unpaidAll.slice(-8).reverse(); // newest first; the rest are in the day list below
   const statement = () => shareText([`${state.settings.shopName || "MandiMate"} · ${c.name}`, "",
     ...[...c.entries].reverse().map((e) => `${e.day}  ${{ credit: T("అప్పు", "Credit"), purchase: T("సరుకు", "Stock"), paid_out: T("ఇచ్చింది", "Paid"), payment: T("జమ", "Paid") }[e.kind]}  ${["credit", "purchase"].includes(e.kind) ? "+" : "−"}₹${fmt(e.amount)}`),
     "", `${T("బాకీ", "Balance")}: ₹${fmt(c.balance)}`].join("\n"), c.phone);
@@ -560,8 +592,11 @@ async function openCustomer(id) {
     !sup ? h("div", { class: "type-row" }, due) : null,
     h("div", { class: "set-h" }, T("ఫోన్", "Phone")),
     h("div", { class: "type-row" }, phone),
-    history.length ? h("div", { class: "set-h" }, T("చరిత్ర", "History")) : null,
-    history.length ? h("div", { class: "card" }, history) : null);
+    unpaid.length ? h("div", { class: "set-h" }, `${T("ఇంకా కట్టాల్సిన బిల్లులు", "Bills still due")} · ${unpaidAll.length}`) : null,
+    unpaid.length ? h("div", { class: "chips" }, unpaid.map((u) => h("button", { type: "button", onclick: () => openBill(u.billId) },
+      `#${u.billId} · ${dayLabel(u.day)} · `, h("b", { class: "due" }, `₹${fmt(u.left)}`)))) : null,
+    history.length ? h("div", { class: "set-h" }, T("రోజు వారీ ఖాతా", "Day by day")) : null,
+    ...history);
 }
 
 // ---------------------------------------------------------------- bills: detail + share
@@ -1021,16 +1056,112 @@ async function scanToBill() {
   }
 }
 
+// ---------------------------------------------------------------- stock analysis page
+// What the stock is worth, what runs out when, what to buy, what sits unsold.
+// Every part answers a voice question too, and a question scrolls to its part.
+const STATUS = {
+  out: ["అయిపోయింది", "Out", "⛔"], low: ["తక్కువ", "Low", "⚠"], ok: ["సరిపోతుంది", "OK", "✓"],
+  over: ["ఎక్కువ నిల్వ", "Overstock", "▲"], dead: ["అమ్ముడుపోవట్లేదు", "Not selling", "■"],
+};
+const unitTe = (u) => ({ kg: "కిలో", L: "లీటర్", pcs: "", bunches: "కట్టలు", packets: "ప్యాకెట్లు" }[u] ?? u);
+const qtyText = (r, q = r.qty) => `${fmt(q)} ${state.lang === "te" ? unitTe(r.unit) : r.unit}`.trim();
+// below zero: more was sold than was ever entered as stock
+const haveText = (r) => (Number(r.qty) < 0
+  ? T(`నిల్వ రాయకుండా ${qtyText(r, String(-Number(r.qty)))} అమ్మారు`, `${qtyText(r, String(-Number(r.qty)))} sold beyond recorded stock`)
+  : qtyText(r));
+const status = (r) => h("span", { class: `status ${r.status}` }, `${STATUS[r.status][2]} ${T(STATUS[r.status][0], STATUS[r.status][1])}`);
+const daysText = (r) => (r.days_left == null ? "" : T(`${r.days_left} రోజులు వస్తుంది`, `lasts ${r.days_left} days`));
+
+function stockRow(r, sub, right) {
+  return h("button", { type: "button", class: "row", onclick: () => openVeg(ITEMS[r.item]) }, tile(r.item),
+    h("div", { class: "row-main" }, h("div", { class: "row-title" }, state.lang === "te" ? r.telugu : r.english),
+      h("div", { class: "row-sub" }, sub)),
+    right);
+}
+
+async function loadStock(focus = null) {
+  const r = await api("/api/stock-report");
+  countTo($("#stock-total"), "stock", r.value);
+  $("#stock-sub").textContent = r.items ? T(`${r.items} సరుకులు నిల్వలో`, `${r.items} items in stock`) : "";
+  $("#stock-tiles").replaceChildren(
+    statTile(T("తక్కువ / అయిపోయినవి", "Low / out"), String(r.low + r.out), null),
+    statTile(T("అమ్ముడుపోనివి (విలువ)", "Not selling (value)"), `₹${fmt(Number(r.dead_value).toFixed(0))}`, null),
+    statTile(T("ఈ నెల కొన్నది", "Bought this month"), `₹${fmt(Number(r.bought_this_month).toFixed(0))}`, null),
+    statTile(T("ఎక్కువ నిల్వ", "Overstocked"), String(r.over.length), null, T("60+ రోజులు", "60+ days")));
+  const body = [];
+  const section = (id, title, ...content) => body.push(h("div", { id: `sec-${id}`, class: "stock-sec" }, h("div", { class: "section-h" }, title), ...content));
+  if (!r.items) {
+    body.push(h("div", { class: "empty" }, h("p", {}, T("ఇంకా నిల్వ రాయలేదు. చెప్పండి: \"50 కిలో బియ్యం వచ్చింది, కిలో 45\"",
+      "No stock yet. Say: \"50 kilo rice came, 45 a kilo\""))));
+  } else {
+    if (r.running_out.length) section("running_out", T("అయిపోతున్నవి", "Running out"),
+      h("div", { class: "card" }, r.running_out.map((x) => stockRow(x, [haveText(x), daysText(x)].filter(Boolean).join(" · "), status(x)))));
+    if (r.reorder.length) section("reorder", T("వచ్చే 7 రోజులకు కొనాల్సినవి", "Buy for the next 7 days"),
+      h("div", { class: "card" }, r.reorder.map((x) => stockRow(x, `${Number(x.qty) < 0 ? haveText(x) : `${T("ఉంది", "have")} ${qtyText(x)}`} · ${T("రోజుకు", "sells")} ${qtyText(x, x.per_day)}${T("", "/day")}`,
+        h("div", { class: "row-amt" }, `+${qtyText(x, x.reorder)}`)))),
+      h("button", { type: "button", class: "btn quiet", onclick: () => shareText([`${state.settings.shopName || ""} · ${T("కొనాల్సిన సరుకు", "Order list")}`, "",
+        ...r.reorder.map((x) => `${state.lang === "te" ? x.telugu : x.english}  ${qtyText(x, x.reorder)}`)].join("\n")) }, icon("i-share"), T("లిస్ట్ పంపు (సప్లయర్‌కు)", "Send list to supplier")));
+    if (r.fast.length) {
+      const max = Math.max(1, ...r.fast.map((x) => Number(x.sold7)));
+      section("fast", T("వేగంగా అమ్ముడుపోతున్నవి (7 రోజులు)", "Selling fastest (7 days)"),
+        h("div", { class: "card" }, r.fast.map((x) => {
+          const bar = h("i", {}); bar.style.width = `${(Number(x.sold7) / max) * 100}%`;
+          return h("button", { type: "button", class: "row", onclick: () => openVeg(ITEMS[x.item]) }, tile(x.item),
+            h("div", { class: "row-main" }, h("div", { class: "row-title" }, state.lang === "te" ? x.telugu : x.english),
+              h("div", { class: "row-sub" }, [qtyText(x, x.sold7) + T(" అమ్మారు", " sold"), daysText(x)].filter(Boolean).join(" · ")), h("div", { class: "bar-mini" }, bar)),
+            h("div", { class: "row-amt" }, qtyText(x)));
+        })));
+    }
+    if (r.by_value.length) {
+      const max = Math.max(1, ...r.by_value.map((x) => Number(x.value)));
+      section("value", T("ఏ సరుకులో ఎంత డబ్బు ఉంది", "Where the money is"),
+        h("div", { class: "card" }, r.by_value.map((x) => {
+          const bar = h("i", {}); bar.style.width = `${(Number(x.value) / max) * 100}%`;
+          return h("button", { type: "button", class: "row", onclick: () => openVeg(ITEMS[x.item]) }, tile(x.item),
+            h("div", { class: "row-main" }, h("div", { class: "row-title" }, state.lang === "te" ? x.telugu : x.english),
+              h("div", { class: "row-sub" }, `${qtyText(x)} × ₹${fmt(x.cost)}`), h("div", { class: "bar-mini" }, bar)),
+            h("div", { class: "row-amt" }, `₹${fmt(Number(x.value).toFixed(0))}`));
+        })));
+    }
+    if (r.dead.length) section("dead", T("30 రోజుల్లో అమ్ముడుపోనివి", "Not sold in 30 days"),
+      h("div", { class: "card" }, r.dead.map((x) => stockRow(x, qtyText(x), h("div", { class: "row-amt" }, `₹${fmt(Number(x.value).toFixed(0))}`)))),
+      h("p", { class: "hint" }, T("ఈ సరుకులో డబ్బు ఇరుక్కుపోయింది: తగ్గింపు ధరకు అమ్మండి లేదా తక్కువ తెప్పించండి.", "Money is stuck here: sell at a discount or order less.")));
+    section("all", T("మొత్తం నిల్వ", "All stock"), h("div", { class: "card stock-table" },
+      h("table", {}, h("thead", {}, h("tr", {}, [T("సరుకు", "Item"), T("నిల్వ", "Stock"), T("రోజులు", "Days"), T("విలువ", "Value")].map((t) => h("th", {}, t)))),
+        h("tbody", {}, r.all.map((x) => h("tr", { onclick: () => openVeg(ITEMS[x.item]) },
+          h("td", {}, h("span", { class: `dot ${x.status}`, title: T(STATUS[x.status][0], STATUS[x.status][1]) }), state.lang === "te" ? x.telugu : x.english),
+          h("td", {}, Number(x.qty) < 0 ? "0*" : qtyText(x)), h("td", {}, x.days_left ?? "—"), h("td", {}, `₹${fmt(Number(x.value).toFixed(0))}`)))))));
+    if (r.purchases.length) section("purchases", T("ఇటీవల వచ్చిన సరుకు", "Recent stock in"),
+      h("div", { class: "card" }, r.purchases.map((p) => h("div", { class: "row" }, tile(p.item),
+        h("div", { class: "row-main" }, h("div", { class: "row-title" }, state.lang === "te" ? p.telugu : p.english),
+          h("div", { class: "row-sub" }, `${p.day.slice(5)} · ${fmt(p.qty)} ${p.unit}${p.supplier ? ` · ${p.supplier}` : ""}${p.paid === "credit" ? T(" · అప్పు", " · on credit") : ""}`)),
+        h("div", { class: "row-amt" }, p.total ? `₹${fmt(p.total)}` : "—")))));
+  }
+  body.push(h("p", { class: "hint voice-hint" }, T("వాయిస్‌తో: \"స్టాక్ విలువ ఎంత\" · \"ఏమి అయిపోతున్నాయి\" · \"ఏమి కొనాలి\" · \"బియ్యం ఇంకా ఎన్ని రోజులు\" · \"ఏవి అమ్ముడుపోవట్లేదు\"",
+    "By voice: \"stock value\" · \"what is running out\" · \"what should I buy\" · \"how many days will rice last\" · \"what is not selling\"")));
+  $("#stock-body").replaceChildren(...body);
+  if (focus) {
+    const id = { running_out: "running_out", reorder: "reorder", dead: "dead", value: "value", days_left: "all", item: "all" }[focus];
+    const el = id && $(`#sec-${id}`);
+    if (el) setTimeout(() => { el.scrollIntoView({ behavior: "smooth", block: "start" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); }, 350);
+  }
+}
+$$("[data-goto]").forEach((b) => b.addEventListener("click", () => go(b.dataset.goto)));
+
 // ---------------------------------------------------------------- views
-function go(view) {
+function go(view, focus = null) {
+  if (view === "settings") { openSettings(); return; }
   state.view = view;
+  const tabView = view === "stock" ? "prices" : view; // the stock page lives under Items
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
-  $$(".tab[data-view]").forEach((t) => t.toggleAttribute("aria-current", t.dataset.view === view));
-  $$(".tab[data-view]").forEach((t) => { if (t.dataset.view === view) t.setAttribute("aria-current", "page"); });
+  $$(".tab[data-view]").forEach((t) => t.toggleAttribute("aria-current", t.dataset.view === tabView));
+  $$(".tab[data-view]").forEach((t) => { if (t.dataset.view === tabView) t.setAttribute("aria-current", "page"); });
+  $$("[data-goto]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.goto === view)));
   $("#pay").hidden = view !== "bill" || $("#lines").children.length === 0;
   if (view === "book") loadNotebook();
   if (view === "prices") loadPrices();
   if (view === "khata") loadKhata();
+  if (view === "stock") loadStock(focus);
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 $$(".tab[data-view]").forEach((t) => t.addEventListener("click", () => go(t.dataset.view)));
@@ -1130,6 +1261,7 @@ async function loadNotebook() {
     statTile(T("అప్పు ఇచ్చింది / వచ్చింది", "Credit given / got"), `₹${compact(Number(a.credit_given))} / ₹${compact(Number(a.credit_collected))}`, null));
 
   const body = [];
+  body.push(h("button", { type: "button", class: "btn explain", onclick: () => openPnl(a) }, T("లాభం / నష్టం వివరంగా", "Explain profit & loss")));
   const actions = h("div", { class: "actions" },
     h("button", { type: "button", class: "btn quiet", onclick: openExpense }, T("+ ఖర్చు", "+ Expense")),
     h("button", { type: "button", class: "btn quiet", onclick: () => openDayClose(todayIso()) }, T("రోజు ముగింపు", "Day close")),
@@ -1221,6 +1353,31 @@ async function loadNotebook() {
   $("#rep-body").replaceChildren(...body);
 }
 $$("[data-period]").forEach((b) => b.addEventListener("click", () => { state.period = b.dataset.period; loadNotebook(); }));
+
+/** Profit & loss as a statement, then in plain sentences. */
+function openPnl(a) {
+  const p = a.pnl;
+  const x = explainProfit(a);
+  const line = (label, value, cls = "", sign = "") => h("div", { class: `pnl-row ${cls}` }, h("span", {}, label), h("b", {}, `${sign}${signed(value)}`));
+  const neg = String(p.net).startsWith("-");
+  openSheet(T("లాభం / నష్టం", "Profit & loss"),
+    h("p", { class: "sub" }, `${a.from} → ${a.to}`),
+    h("div", { class: "pnl" },
+      line(T("అమ్మకాలు (తగ్గింపుకు ముందు)", "Sales before discount"), p.gross_sales),
+      Number(p.discount) ? line(T("తగ్గింపులు", "Discounts"), p.discount, "minus", "− ") : null,
+      Number(p.round_off) ? line(T("రౌండ్ ఆఫ్", "Round off"), p.round_off, "minus") : null,
+      line(T("అమ్మకాలు", "Sales"), p.sales, "total"),
+      line(T("సరుకు కొన్న ధర", "Cost of goods sold"), p.cost_of_goods, "minus", "− "),
+      Number(p.uncosted_sales) ? line(T("కొన్న ధర లేని అమ్మకాలు (లెక్కలో లేవు)", "Sales without cost price (left out)"), p.uncosted_sales, "minus", "− ") : null,
+      line(`${T("సరుకు మీద లాభం", "Profit on goods")}${p.margin != null ? ` · ${p.margin}%` : ""}`, p.gross_profit, "total"),
+      ...Object.entries(p.expenses_by_category).map(([k, v]) => line(T(...(CAT[k] || CAT.other)), v, "minus", "− ")),
+      h("div", { class: `pnl-row net ${neg ? "due" : "settled"}` }, h("span", {}, neg ? T("నికర నష్టం", "Net loss") : T("నికర లాభం", "Net profit")),
+        h("b", {}, `₹${fmt(String(p.net).replace("-", ""))}`))),
+    h("div", { class: "set-h" }, T("ఎందుకు?", "Why?")),
+    h("div", { class: "legal" }, (state.lang === "te" ? x.te : x.en).map((t) => h("p", {}, t))),
+    h("button", { type: "button", class: "btn quiet", onclick: () => speak((state.lang === "te" ? x.te : x.en).join(" "), state.lang) }, T("వినిపించు", "Read it out")),
+    h("p", { class: "hint" }, T("వాయిస్‌తో: \"ఈ వారం లాభం ఎలా వచ్చింది\", \"నష్టం ఎందుకు\"", "By voice: \"how did I make profit this week\", \"why a loss\"")));
+}
 
 function openExpense() {
   const amount = h("input", { type: "text", inputMode: "decimal", placeholder: "0", "aria-label": "Amount" });
