@@ -1,0 +1,458 @@
+// Rule-based understanding of vendor speech: a port of mandimate/parser.py.
+// transcript -> tokens -> lexemes -> atoms -> order lines + intent.
+// Vocabulary comes from vocab.json, exported from mandimate/vocab.py, and the
+// same test cases (app/test/cases.json) run against both versions.
+
+import { F } from "./frac.js";
+import { Unit } from "./billing.js";
+import V from "./vocab.js";
+
+const S = Object.fromEntries(Object.entries(V.sets).map(([k, v]) => [k, new Set(v)]));
+export const ITEMS = V.items;
+export const ITEMS_BY_KEY = Object.fromEntries(V.items.map((i) => [i.key, i]));
+const UNITS_WORDS = V.unitsWords;
+const TEENS_WORDS = V.teensWords;
+const TENS_WORDS = V.tensWords;
+const NNARA = Object.fromEntries(Object.entries(V.nnaraForms).map(([k, v]) => [k, F(v)]));
+const UNIT_WORDS = V.unitWords;
+const PAYMENT_WORDS = V.paymentWords;
+const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+
+// ---------------------------------------------------------------- tokenising
+
+const ITEM_ALIASES = {};
+for (const item of V.items) for (const a of item.aliases) ITEM_ALIASES[a.toLowerCase()] = item.key;
+
+const PHRASES = new Set([
+  ...Object.keys(ITEM_ALIASES).filter((a) => a.includes(" ")),
+  ...["FILLER_WORDS", "TODAY_WORDS", "REMOVE_WORDS", "CANCEL_WORDS"]
+    .flatMap((s) => [...S[s]]).filter((w) => w.includes(" ")),
+]);
+const MAX_NGRAM = Math.max(...[...PHRASES].map((p) => p.split(" ").length));
+
+const TELUGU = /[ఀ-౿]/;
+const ENGLISH_NUMBER_WORDS = new Set(["a", "an", "one", "two", "three", "four", "five", "six",
+  "seven", "eight", "nine", "zero", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen",
+  "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty",
+  "seventy", "eighty", "ninety"]);
+const ROMAN_TELUGU_HINTS = new Set(
+  [...Object.keys(UNITS_WORDS), ...Object.keys(TENS_WORDS), ...Object.keys(TEENS_WORDS),
+    ...Object.keys(NNARA), "ara", "pavu", "mukkal", "kilolu", "rupayalu", "cheyyi", "teeseyi",
+    "vaddu", "ivala", "ninna", "ammanu", "entha", "dhara", "kattalu", "katta", "inka", "sari",
+    "ayyindi", "chupinchu", "nagadu", "appu", "baaki"].filter((w) => !ENGLISH_NUMBER_WORDS.has(w)),
+);
+
+const ROMAN_SUFFIXES = ["laki", "laku", "loki", "lu", "ki", "ku", "ni", "nu", "lo"];
+const TELUGU_SUFFIXES = ["లకి", "లకు", "లో", "లు", "కి", "కు", "ని", "ను"];
+const PER_SUFFIXES = new Set(["ki", "ku", "laki", "laku", "కి", "కు", "లకి", "లకు"]);
+const FRACTIONS = { "½": " 0.5 ", "¼": " 0.25 ", "¾": " 0.75 " };
+
+const known = (t) => has(ITEM_ALIASES, t) || has(UNIT_WORDS, t) || has(UNITS_WORDS, t)
+  || has(TEENS_WORDS, t) || has(TENS_WORDS, t) || S.HUNDRED_WORDS.has(t) || has(NNARA, t)
+  || S.RUPEE_WORDS.has(t) || S.HALF_WORDS.has(t) || S.QUARTER_WORDS.has(t)
+  || S.THREE_QUARTER_WORDS.has(t);
+
+export function normalise(text) {
+  text = text.normalize("NFC").toLowerCase().replace(/‌|‍/g, "");
+  // Telugu digits (౦-౯) as some speech engines write them -> ASCII
+  text = text.replace(/[౦-౯]/g, (c) => String(c.charCodeAt(0) - 0x0c66));
+  for (const [frac, repl] of Object.entries(FRACTIONS)) text = text.split(frac).join(repl);
+  text = text.replace(/\b(\d+)\s+(\d+)\s*\/\s*(\d+)\b/g,
+    (_, a, b, c) => F(a).add(F(b).div(F(c))).toString());
+  text = text.replace(/\b(\d+)\s*\/\s*(\d+)\b/g, (_, a, b) => F(a).div(F(b)).toString());
+  text = text.replace(/₹/g, " ₹ ").replace(/@/g, " @ ");
+  text = text.replace(/(\d),(\d{3})/g, "$1$2");
+  text = text.replace(/(\d)([^\d\s.,/])/gu, "$1 $2");
+  text = text.replace(/([^\d\s.,/₹])(\d)/gu, "$1 $2");
+  text = text.replace(/\s*\/\s*/g, " per ");
+  text = text.replace(/(?<!\d)[.,;:!?|]|[.,;:!?](?!\d)/g, " ");
+  text = text.replace(/-/g, " ");
+  return text.replace(/\s+/g, " ").trim();
+}
+
+export function tokenize(text) {
+  const raw = normalise(text).split(" ").filter(Boolean);
+  const out = [];
+  let i = 0;
+  outer: while (i < raw.length) {
+    for (let n = Math.min(MAX_NGRAM, raw.length - i); n > 1; n--) {
+      const phrase = raw.slice(i, i + n).join(" ");
+      if (PHRASES.has(phrase)) { out.push(phrase); i += n; continue outer; }
+    }
+    out.push(...splitSuffix(raw[i]));
+    i += 1;
+  }
+  return out;
+}
+
+function splitSuffix(token) {
+  if (!token || known(token)) return [token];
+  const suffixes = TELUGU.test(token) ? TELUGU_SUFFIXES : ROMAN_SUFFIXES;
+  for (const suffix of suffixes) {
+    if (token.endsWith(suffix) && [...token].length > [...suffix].length + 1) {
+      const base = token.slice(0, -suffix.length);
+      if (known(base)) return PER_SUFFIXES.has(suffix) ? [base, "ki"] : [base];
+    }
+  }
+  return [token];
+}
+
+// ---------------------------------------------------------------- numbers
+
+const ENGLISH_UNITS = new Set(["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]);
+const DIGITS = /^\d+(\.\d+)?$/;
+const isAscii = (s) => /^[\x00-\x7f]*$/.test(s);
+
+function smallNumber(tokens, i) {
+  let value = 0;
+  let j = i;
+  let seen = false;
+  const t = j < tokens.length ? tokens[j] : "";
+  if (has(UNITS_WORDS, t) && t !== "a" && t !== "an") {
+    const unit = UNITS_WORDS[t];
+    const nxt = j + 1 < tokens.length ? tokens[j + 1] : "";
+    if (S.HUNDRED_WORDS.has(nxt)) {
+      value = unit * 100; j += 2; seen = true;
+    } else if (has(TENS_WORDS, nxt) && isAscii(t) && ENGLISH_UNITS.has(t)) {
+      value = unit * 100 + TENS_WORDS[nxt]; j += 2; // "two fifty" = 250
+      if (j < tokens.length && ENGLISH_UNITS.has(tokens[j])) { value += UNITS_WORDS[tokens[j]]; j += 1; }
+      return [value, j];
+    } else {
+      return [unit, j + 1];
+    }
+  } else if ((t === "a" || t === "an") && j + 1 < tokens.length && S.HUNDRED_WORDS.has(tokens[j + 1])) {
+    value = 100; j += 2; seen = true;
+  } else if (S.HUNDRED_WORDS.has(t)) {
+    value = 100; j += 1; seen = true;
+  }
+  if (j < tokens.length && tokens[j] === "and" && seen) j += 1;
+  if (j < tokens.length && has(TEENS_WORDS, tokens[j])) return [value + TEENS_WORDS[tokens[j]], j + 1];
+  if (j < tokens.length && has(TENS_WORDS, tokens[j])) {
+    value += TENS_WORDS[tokens[j]];
+    j += 1;
+    seen = true;
+    if (j < tokens.length && has(UNITS_WORDS, tokens[j])
+        && !["a", "an", "oka", "okka"].includes(tokens[j]) && UNITS_WORDS[tokens[j]] > 0) {
+      value += UNITS_WORDS[tokens[j]];
+      j += 1;
+    }
+  }
+  if (!seen) {
+    if (j < tokens.length && has(TENS_WORDS, tokens[j])) return [TENS_WORDS[tokens[j]], j + 1];
+    return [null, i];
+  }
+  return [value, j];
+}
+
+export function parseNumber(tokens, i) {
+  const t = tokens[i];
+  if (has(NNARA, t)) return [NNARA[t], i + 1];
+  if (S.HALF_WORDS.has(t)) {
+    let j = i + 1;
+    if (j < tokens.length && (tokens[j] === "a" || tokens[j] === "an")) j += 1;
+    return [F("0.5"), j];
+  }
+  if (S.QUARTER_WORDS.has(t)) {
+    let j = i + 1;
+    if (j < tokens.length && ["a", "an", "of"].includes(tokens[j])) {
+      j += 1;
+      if (j < tokens.length && (tokens[j] === "a" || tokens[j] === "an")) j += 1;
+    }
+    return [F("0.25"), j];
+  }
+  if (S.THREE_QUARTER_WORDS.has(t)) return [F("0.75"), i + 1];
+  if (t === "three" && i + 1 < tokens.length && ["quarter", "quarters"].includes(tokens[i + 1])) {
+    return [F("0.75"), i + 2];
+  }
+
+  let whole;
+  let j;
+  if (DIGITS.test(t)) {
+    whole = F(t); j = i + 1;
+  } else if (t === "a" || t === "an") {
+    const nxt = i + 1 < tokens.length ? tokens[i + 1] : "";
+    if (has(UNIT_WORDS, nxt) || S.HUNDRED_WORDS.has(nxt)) {
+      if (S.HUNDRED_WORDS.has(nxt)) {
+        const [value, jj] = smallNumber(tokens, i);
+        return [value === null ? null : F(value), jj];
+      }
+      return [F(1), i + 1];
+    }
+    if (S.HALF_WORDS.has(nxt)) return [F("0.5"), i + 2];
+    return [null, i];
+  } else {
+    const [value, jj] = smallNumber(tokens, i);
+    if (value === null) return [null, i];
+    whole = F(value); j = jj;
+  }
+
+  let k = j;
+  if (k < tokens.length && tokens[k] === "and") k += 1;
+  if (k < tokens.length && (tokens[k] === "a" || tokens[k] === "an")) k += 1;
+  if (k < tokens.length) {
+    const tail = tokens[k];
+    if (["nnara", "nara", "న్నర"].includes(tail) || (S.HALF_WORDS.has(tail) && k > j)) {
+      return [whole.add(F("0.5")), k + 1];
+    }
+    if (S.HALF_WORDS.has(tail) && !DIGITS.test(t)) return [whole.add(F("0.5")), k + 1];
+    if (S.QUARTER_WORDS.has(tail)) {
+      if (k + 1 < tokens.length && ["takkuva", "తక్కువ", "less"].includes(tokens[k + 1])) {
+        return [whole.sub(F("0.25")), k + 2];
+      }
+      if (k > j || !DIGITS.test(t)) return [whole.add(F("0.25")), k + 1];
+    }
+    if (t !== "0" && DIGITS.test(tail) && ["0.5", "0.25", "0.75"].includes(tail) && k === j) {
+      return [whole.add(F(tail)), k + 1];
+    }
+  }
+  return [whole, j];
+}
+
+// ---------------------------------------------------------------- lexemes
+
+export function lex(tokens) {
+  const out = [];
+  let i = 0;
+  while (i < tokens.length) {
+    const t = tokens[i];
+    const [value, j] = parseNumber(tokens, i);
+    if (value !== null && j > i) {
+      out.push({ kind: "NUM", value, raw: tokens.slice(i, j).join(" ") });
+      i = j;
+      continue;
+    }
+    if (has(ITEM_ALIASES, t)) out.push({ kind: "ITEM", value: ITEM_ALIASES[t], raw: t });
+    else if (has(UNIT_WORDS, t)) out.push({ kind: "UNIT", value: UNIT_WORDS[t], raw: t });
+    else if (S.RUPEE_WORDS.has(t)) out.push({ kind: "RUPEE", raw: t });
+    else if (S.PER_WORDS.has(t) && t !== "oka") out.push({ kind: "PER", raw: t });
+    else if (S.RATE_WORDS.has(t)) out.push({ kind: "RATE", raw: t });
+    else if (S.TOTAL_WORDS.has(t)) out.push({ kind: "TOTAL", raw: t });
+    else out.push({ kind: "WORD", raw: t });
+    i += 1;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- atoms
+
+const at = (lexes, i, kind) => i < lexes.length && lexes[i].kind === kind;
+const atom = (kind, value, unit = null, perQty = F(1), total = false) =>
+  ({ kind, value, unit, perQty, total });
+
+export function atomsFrom(lexes) {
+  const out = [];
+  let i = 0;
+  while (i < lexes.length) {
+    const lx = lexes[i];
+    if (lx.kind === "ITEM") {
+      out.push(atom("ITEM", lx.value));
+      i += 1;
+    } else if (lx.kind === "NUM") {
+      let n = lx.value;
+      if (at(lexes, i + 1, "UNIT")) {
+        const unit = lexes[i + 1].value;
+        i += 2;
+        // "1 kg 200 gram" = 1.2 kg
+        if (unit === Unit.KG && at(lexes, i, "NUM") && at(lexes, i + 1, "UNIT") && lexes[i + 1].value === Unit.G) {
+          n = n.add(lexes[i].value.div(1000));
+          i += 2;
+        }
+        out.push(atom("QTY", n, unit));
+      } else if (at(lexes, i + 1, "RUPEE")) {
+        const [price, ni] = priceTail(n, lexes, i + 2);
+        out.push(price); i = ni;
+      } else if (at(lexes, i + 1, "PER") && (at(lexes, i + 2, "UNIT") || at(lexes, i + 2, "NUM"))) {
+        const [price, ni] = priceTail(n, lexes, i + 1);
+        out.push(price); i = ni;
+      } else if (at(lexes, i + 1, "TOTAL")) {
+        out.push(atom("PRICE", n, null, F(1), true));
+        i += 2;
+      } else {
+        out.push(atom("BARE", n));
+        i += 1;
+      }
+    } else if ((lx.kind === "RUPEE" || lx.kind === "RATE") && at(lexes, i + 1, "NUM")) {
+      const [price, ni] = priceTail(lexes[i + 1].value, lexes, i + 2);
+      out.push(price); i = ni;
+    } else if (lx.kind === "RATE" && at(lexes, i + 1, "UNIT") && at(lexes, i + 2, "NUM")) {
+      out.push(atom("PRICE", lexes[i + 2].value, lexes[i + 1].value));
+      i += 3;
+      if (at(lexes, i, "RUPEE")) i += 1;
+    } else if (lx.kind === "TOTAL" && at(lexes, i + 1, "NUM")) {
+      out.push(atom("PRICE", lexes[i + 1].value, null, F(1), true));
+      i += 2;
+      if (at(lexes, i, "RUPEE")) i += 1;
+    } else if (lx.kind === "PER" && at(lexes, i + 1, "UNIT") && at(lexes, i + 2, "NUM")) {
+      out.push(atom("PRICE", lexes[i + 2].value, lexes[i + 1].value));
+      i += 3;
+      if (at(lexes, i, "RUPEE")) i += 1;
+    } else if (lx.kind === "UNIT" && (at(lexes, i + 1, "NUM") || (at(lexes, i + 1, "PER") && at(lexes, i + 2, "NUM")))) {
+      const k = at(lexes, i + 1, "PER") ? i + 2 : i + 1;
+      if (at(lexes, k + 1, "UNIT")) { i += 1; continue; }
+      out.push(atom("PRICE", lexes[k].value, lx.value));
+      i = k + 1;
+      if (at(lexes, i, "RUPEE")) i += 1;
+    } else {
+      i += 1;
+    }
+  }
+  return out;
+}
+
+function priceTail(amount, lexes, i) {
+  const a = atom("PRICE", amount);
+  if (at(lexes, i, "RUPEE")) i += 1;
+  if (at(lexes, i, "TOTAL")) { a.total = true; return [a, i + 1]; }
+  if (at(lexes, i, "PER")) {
+    if (at(lexes, i + 1, "UNIT")) { a.unit = lexes[i + 1].value; return [a, i + 2]; }
+    if (at(lexes, i + 1, "NUM") && at(lexes, i + 2, "UNIT")) {
+      a.perQty = lexes[i + 1].value; a.unit = lexes[i + 2].value;
+      return [a, i + 3];
+    }
+  }
+  if (at(lexes, i, "UNIT") && !at(lexes, i + 1, "NUM")) { a.unit = lexes[i].value; return [a, i + 1]; }
+  if (at(lexes, i, "NUM") && lexes[i].value.eq(1) && ["a", "an", "oka", "okka"].includes(lexes[i].raw)
+      && at(lexes, i + 1, "UNIT")) {
+    a.unit = lexes[i + 1].value;
+    return [a, i + 2];
+  }
+  return [a, i];
+}
+
+// ---------------------------------------------------------------- grouping
+
+export const newLine = () => ({ item: null, qty: null, unit: null, price: null, priceUnit: null,
+  pricePerQty: F(1), priceIsTotal: false, bares: [] });
+
+export function group(atoms) {
+  const groups = [];
+  let cur = newLine();
+  const push = () => {
+    if (cur.item || cur.qty !== null || cur.price !== null || cur.bares.length) groups.push(cur);
+    cur = newLine();
+  };
+  for (const a of atoms) {
+    if (a.kind === "ITEM") {
+      if (cur.item !== null) push();
+      cur.item = a.value;
+    } else if (a.kind === "QTY") {
+      if (cur.qty !== null) push();
+      cur.qty = a.value; cur.unit = a.unit;
+    } else if (a.kind === "PRICE") {
+      if (cur.price !== null) push();
+      cur.price = a.value; cur.priceUnit = a.unit; cur.pricePerQty = a.perQty; cur.priceIsTotal = a.total;
+    } else if (a.kind === "BARE") {
+      if (cur.item && cur.qty !== null && cur.price !== null) push();
+      cur.bares.push(a.value);
+    }
+  }
+  push();
+  return mergeOrphans(groups);
+}
+
+function mergeOrphans(groups) {
+  const out = [];
+  groups.forEach((g, idx) => {
+    if (g.item !== null) { out.push(g); return; }
+    const prev = out.length ? out[out.length - 1] : null;
+    const nxt = idx + 1 < groups.length ? groups[idx + 1] : null;
+    let target = null;
+    for (const cand of [prev, nxt]) {
+      if (!cand || cand.item === null) continue;
+      if ((g.price !== null && cand.price !== null) || (g.qty !== null && cand.qty !== null)) continue;
+      target = cand;
+      break;
+    }
+    if (!target) { out.push(g); return; }
+    if (g.qty !== null) { target.qty = g.qty; target.unit = g.unit; }
+    if (g.price !== null) {
+      target.price = g.price; target.priceUnit = g.priceUnit;
+      target.pricePerQty = g.pricePerQty; target.priceIsTotal = g.priceIsTotal;
+    }
+    target.bares = target === nxt ? [...g.bares, ...target.bares] : [...target.bares, ...g.bares];
+  });
+  return out;
+}
+
+export function resolveBares(line) {
+  const item = ITEMS_BY_KEY[line.item || ""];
+  const counted = Boolean(item) && [Unit.PIECE, Unit.BUNCH, Unit.DOZEN].includes(item.defaultUnit);
+  const defaultUnit = item ? item.defaultUnit : Unit.KG;
+  for (const n of line.bares) {
+    if (line.qty === null && line.price === null && (counted || n.lte(10))) {
+      line.qty = n; line.unit = defaultUnit;
+    } else if (line.price === null) {
+      line.price = n;
+    } else if (line.qty === null) {
+      line.qty = n; line.unit = defaultUnit;
+    }
+  }
+  line.bares = [];
+}
+
+// ---------------------------------------------------------------- intents
+
+const hasAny = (tokens, set) => tokens.some((t) => set.has(t));
+
+export function detectLang(tokens, text) {
+  if (TELUGU.test(text)) return "te";
+  return tokens.some((t) => ROMAN_TELUGU_HINTS.has(t)) ? "te" : "en";
+}
+
+const command = (intent, extra = {}) => ({
+  intent, lines: [], correction: false, addMore: false, payment: null, query: null,
+  removed: [], unresolved: [], lang: "en", barePrice: null, barePriceUnit: null, ...extra,
+});
+
+export function parse(text) {
+  const tokens = tokenize(text);
+  const lang = detectLang(tokens, text);
+  if (!tokens.length) return command("unknown", { lang, unresolved: ["I did not hear anything."] });
+
+  const payTok = tokens.find((t) => has(PAYMENT_WORDS, t));
+  const payment = payTok ? PAYMENT_WORDS[payTok] : null;
+  const lexes = lex(tokens);
+  const items = lexes.filter((l) => l.kind === "ITEM").map((l) => l.value);
+  const numbers = lexes.filter((l) => l.kind === "NUM");
+
+  if (hasAny(tokens, S.CANCEL_WORDS) && !items.length) return command("cancel", { lang });
+
+  const asks = hasAny(tokens, S.SALES_WORDS) || (hasAny(tokens, S.SHOW_WORDS) && hasAny(tokens, S.BILL_WORDS));
+  if (asks && !numbers.length) {
+    const day = hasAny(tokens, S.YESTERDAY_WORDS) ? "yesterday" : "today";
+    if (hasAny(tokens, S.SHOW_WORDS) && hasAny(tokens, S.BILL_WORDS)) {
+      return command("query", { lang, query: { kind: "bills", day, item: null } });
+    }
+    if (items.length) return command("query", { lang, query: { kind: "item", day, item: items[0] } });
+    return command("query", { lang, query: { kind: "total", day, item: null } });
+  }
+
+  if (hasAny(tokens, S.REMOVE_WORDS) && items.length && !numbers.length) {
+    return command("remove", { lang, removed: items });
+  }
+  if ((hasAny(tokens, S.CONFIRM_WORDS) || (payment && !items.length)) && !items.length) {
+    return command("confirm", { lang, payment });
+  }
+
+  const lines = group(atomsFrom(lexes));
+  lines.forEach(resolveBares);
+  const correction = hasAny(tokens, S.CORRECTION_WORDS);
+  const addMore = hasAny(tokens, S.ADD_MORE_WORDS);
+  const itemLines = lines.filter((l) => l.item);
+  const loose = lines.filter((l) => !l.item);
+  const unresolved = loose
+    .filter((l) => l.qty !== null || l.price !== null)
+    .map(() => "I heard a quantity or price but not which vegetable.");
+
+  if (itemLines.length) {
+    const intent = itemLines.some((l) => l.qty !== null) ? "order" : "price_only";
+    return command(intent, { lines: itemLines, correction, addMore, payment, lang, unresolved });
+  }
+  if (loose.length === 1 && loose[0].price !== null && loose[0].qty === null) {
+    return command("price_only", { lang, barePrice: loose[0].price, barePriceUnit: loose[0].priceUnit });
+  }
+  return command("unknown", {
+    lang,
+    unresolved: unresolved.length ? unresolved : ["Sorry, I could not understand that. Try: 'tomato 2 kilo, kilo 40'."],
+  });
+}

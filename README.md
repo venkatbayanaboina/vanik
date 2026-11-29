@@ -70,6 +70,13 @@ Optional settings (environment variables):
 | `SARVAM_API_KEY` | Sarvam speech-to-text and Telugu voice (recommended; see [docs/voice.md](docs/voice.md) for the model and voice settings) |
 | `MANDIMATE_STT_BASE_URL`, `MANDIMATE_STT_API_KEY`, `MANDIMATE_STT_MODEL`, `MANDIMATE_STT_LANGUAGE` | Alternative speech-to-text via any OpenAI-compatible `/audio/transcriptions` endpoint, used only without a Sarvam key |
 
+## Android app (works offline)
+
+`app/` is an installable APK with the same billing engine ported to JavaScript, so
+**billing works on the phone without internet**. Voice uses Sarvam when online and the
+phone's own speech recogniser and voice when not. The port is checked against the same
+test cases as the Python version. Build, install and status: [app/README.md](app/README.md).
+
 ## Test and evaluate
 
 ```bash

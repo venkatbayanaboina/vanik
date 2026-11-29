@@ -496,3 +496,8 @@
   category: telugu_script
   say: టమాట 1.5 కిలో, కిలో 40
   expect: {intent: order, lines: [[tomato, "1.5", kg, "60"]], payable: "60"}
+
+- id: telugu-digits
+  category: telugu_script
+  say: టమాట ౨ కిలోలు కిలో ౪౦
+  expect: {intent: order, lines: [[tomato, "2", kg, "80"]], payable: "80"}

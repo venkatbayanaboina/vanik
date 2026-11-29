@@ -1,0 +1,372 @@
+[
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ]
+   ]
+  },
+  "id": "h01",
+  "say": "tomatoes two kg forty rupees"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "onion",
+     "3",
+     "kg",
+     "96"
+    ]
+   ]
+  },
+  "id": "h02",
+  "say": "give 3 kilo onion, rate 32"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ]
+   ]
+  },
+  "id": "h03",
+  "say": "kilo tomato 40 rupees, 2 kilo"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "carrot",
+     "500",
+     "g",
+     "30"
+    ]
+   ]
+  },
+  "id": "h04",
+  "say": "500 gm carrot, 60 per kg"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "green_chilli",
+     "0.5",
+     "kg",
+     "30"
+    ]
+   ]
+  },
+  "id": "h05",
+  "say": "ara kilo pachimirchi, 60"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "beans",
+     "0.25",
+     "kg",
+     "30"
+    ]
+   ]
+  },
+  "id": "h06",
+  "say": "beans pavu, kilo 120"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "potato",
+     "2.5",
+     "kg",
+     "70"
+    ]
+   ]
+  },
+  "id": "h07",
+  "say": "2 1/2 kilo potato @ 28"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "cauliflower",
+     "1",
+     "piece",
+     "30"
+    ]
+   ]
+  },
+  "id": "h08",
+  "say": "cauliflower okati 30"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "coriander",
+     "1",
+     "bunch",
+     "10"
+    ]
+   ]
+  },
+  "id": "h09",
+  "say": "కొత్తిమీర ఒక కట్ట పది రూపాయలు"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "okra",
+     "0.5",
+     "kg",
+     "30"
+    ]
+   ]
+  },
+  "id": "h10",
+  "say": "బెండకాయ అర కిలో అరవై"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "onion",
+     "3",
+     "kg",
+     "84"
+    ]
+   ]
+  },
+  "id": "h11",
+  "say": "ఉల్లిపాయలు మూడు కిలోలు కిలో ఇరవై ఎనిమిది"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "tomato",
+     "1.5",
+     "kg",
+     "60"
+    ],
+    [
+     "onion",
+     "2",
+     "kg",
+     "60"
+    ]
+   ]
+  },
+  "id": "h12",
+  "say": "tomato 1.5, onion 2, rate tomato 40 onion 30"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "lemon",
+     "10",
+     "piece",
+     "30"
+    ]
+   ]
+  },
+  "id": "h13",
+  "say": "nimmakayalu padi, okkokati 3 rupayalu"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "drumstick",
+     "4",
+     "piece",
+     "40"
+    ]
+   ]
+  },
+  "id": "h14",
+  "say": "drumsticks 4, 10 rupees each"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "tomato",
+     "2.5",
+     "kg",
+     "90"
+    ]
+   ]
+  },
+  "id": "h16",
+  "say": "tomato two and half kilo 36"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "potato",
+     "5",
+     "kg",
+     "125"
+    ]
+   ]
+  },
+  "id": "h17",
+  "say": "aidu kilolu bangaladumpa, kilo iravai aidu"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "onion",
+     "2",
+     "kg",
+     "70"
+    ]
+   ]
+  },
+  "id": "h18",
+  "say": "onions 2 kgs Rs.35"
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "tomato",
+     "1",
+     "kg",
+     "40"
+    ]
+   ]
+  },
+  "id": "h19",
+  "say": "no no, tomato only one kilo",
+  "setup": [
+   "tomato 2 kilo 40"
+  ]
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "70"
+    ]
+   ]
+  },
+  "id": "h20",
+  "say": "tomato ధర 35 చెయ్యి",
+  "setup": [
+   "tomato 2 kilo 40"
+  ]
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "intent": "query",
+   "query": {
+    "total": "80"
+   }
+  },
+  "id": "h21",
+  "say": "what is today's collection",
+  "setup": [
+   "tomato 2 kilo 40",
+   "confirm"
+  ]
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "intent": "query",
+   "query": {
+    "item": [
+     "tomato",
+     "2 kg",
+     "80"
+    ]
+   }
+  },
+  "id": "h22",
+  "say": "ivala tomato enni kilolu ammanu",
+  "setup": [
+   "tomato 2 kilo 40",
+   "confirm"
+  ]
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "onion",
+     "2",
+     "kg",
+     "60"
+    ]
+   ]
+  },
+  "id": "h23",
+  "say": "add one more kilo onion",
+  "setup": [
+   "onion 1 kg 30"
+  ]
+ },
+ {
+  "category": "holdout",
+  "expect": {
+   "lines": [
+    [
+     "tomato",
+     "0.5",
+     "kg",
+     "20"
+    ],
+    [
+     "onion",
+     "0.5",
+     "kg",
+     "20"
+    ]
+   ]
+  },
+  "id": "h24",
+  "say": "half kg tomato and half kg onion both 40"
+ }
+]

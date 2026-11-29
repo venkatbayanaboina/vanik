@@ -1,0 +1,1604 @@
+[
+ {
+  "category": "simple_weight",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "1",
+     "kg",
+     "40"
+    ]
+   ],
+   "payable": "40"
+  },
+  "id": "simple-1",
+  "say": "tomato 1 kg 40"
+ },
+ {
+  "category": "simple_weight",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "onion",
+     "2",
+     "kg",
+     "70"
+    ]
+   ],
+   "payable": "70"
+  },
+  "id": "simple-2",
+  "say": "2 kilos onions at 35 rupees"
+ },
+ {
+  "category": "simple_weight",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "potato",
+     "5",
+     "kg",
+     "150"
+    ]
+   ],
+   "payable": "150"
+  },
+  "id": "simple-3",
+  "say": "potato 5 kilo 30"
+ },
+ {
+  "category": "simple_weight",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "brinjal",
+     "1",
+     "kg",
+     "60"
+    ]
+   ],
+   "payable": "60"
+  },
+  "id": "simple-4",
+  "say": "brinjal 1 kilo, kilo 60"
+ },
+ {
+  "category": "simple_weight",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "carrot",
+     "1",
+     "kg",
+     "50"
+    ]
+   ],
+   "payable": "50"
+  },
+  "id": "simple-5",
+  "say": "one kilo carrot 50 rupees per kilo"
+ },
+ {
+  "category": "grams",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "500",
+     "g",
+     "20"
+    ]
+   ],
+   "payable": "20"
+  },
+  "id": "grams-1",
+  "say": "500 grams tomato 40"
+ },
+ {
+  "category": "grams",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "beans",
+     "250",
+     "g",
+     "20"
+    ]
+   ],
+   "payable": "20"
+  },
+  "id": "grams-2",
+  "say": "250 grams beans 80 per kilo"
+ },
+ {
+  "category": "grams",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "ginger",
+     "100",
+     "g",
+     "20"
+    ]
+   ],
+   "payable": "20"
+  },
+  "id": "grams-3",
+  "say": "ginger 100 grams 200 rupees per kilo"
+ },
+ {
+  "category": "grams",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "okra",
+     "750",
+     "g",
+     "45"
+    ]
+   ],
+   "payable": "45"
+  },
+  "id": "grams-4",
+  "say": "750 g okra 60"
+ },
+ {
+  "category": "grams",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "green_chilli",
+     "250",
+     "g",
+     "20"
+    ]
+   ],
+   "payable": "20"
+  },
+  "id": "grams-5",
+  "say": "two fifty grams green chilli 80"
+ },
+ {
+  "category": "decimal",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "1.5",
+     "kg",
+     "60"
+    ]
+   ],
+   "payable": "60"
+  },
+  "id": "decimal-1",
+  "say": "1.5 kg tomato 40"
+ },
+ {
+  "category": "decimal",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "onion",
+     "1.25",
+     "kg",
+     "45"
+    ]
+   ],
+   "payable": "45"
+  },
+  "id": "decimal-2",
+  "say": "1.25 kg onion 36"
+ },
+ {
+  "category": "decimal",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "potato",
+     "1.5",
+     "kg",
+     "45"
+    ]
+   ],
+   "payable": "45"
+  },
+  "id": "decimal-3",
+  "say": "one and a half kilos potatoes at 30 rupees"
+ },
+ {
+  "category": "decimal",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "brinjal",
+     "0.5",
+     "kg",
+     "25"
+    ]
+   ],
+   "payable": "25"
+  },
+  "id": "decimal-4",
+  "say": "half kilo brinjal 50"
+ },
+ {
+  "category": "decimal",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "garlic",
+     "0.25",
+     "kg",
+     "60"
+    ]
+   ],
+   "payable": "60"
+  },
+  "id": "decimal-5",
+  "say": "quarter kilo garlic 240"
+ },
+ {
+  "category": "decimal",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "beans",
+     "0.75",
+     "kg",
+     "45"
+    ]
+   ],
+   "payable": "45"
+  },
+  "id": "decimal-6",
+  "say": "three quarters kilo beans 60"
+ },
+ {
+  "category": "decimal",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "1.5",
+     "kg",
+     "60"
+    ]
+   ],
+   "payable": "60"
+  },
+  "id": "decimal-7",
+  "say": "1½ kg tomato ₹40/kg"
+ },
+ {
+  "category": "decimal",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "onion",
+     "1.5",
+     "kg",
+     "45"
+    ]
+   ],
+   "payable": "45"
+  },
+  "id": "decimal-8",
+  "say": "1 1/2 kg onion 30"
+ },
+ {
+  "category": "decimal",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "1.25",
+     "kg",
+     "41.25"
+    ]
+   ],
+   "payable": "41",
+   "total": "41.25"
+  },
+  "id": "rounding-1",
+  "say": "1.25 kg tomato 33"
+ },
+ {
+  "category": "decimal",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "potato",
+     "1.75",
+     "kg",
+     "43.75"
+    ]
+   ],
+   "payable": "44",
+   "total": "43.75"
+  },
+  "id": "rounding-2",
+  "say": "1.75 kg potato 25"
+ },
+ {
+  "category": "multi_item",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "1.5",
+     "kg",
+     "60"
+    ],
+    [
+     "onion",
+     "2",
+     "kg",
+     "70"
+    ],
+    [
+     "potato",
+     "0.5",
+     "kg",
+     "15"
+    ]
+   ],
+   "payable": "145"
+  },
+  "id": "multi-plan-table",
+  "say": "One and a half kilos of tomatoes at 40 rupees, two kilos of onions at 35 rupees, and half a kilo of potatoes at 30 rupees"
+ },
+ {
+  "category": "multi_item",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ],
+    [
+     "onion",
+     "1",
+     "kg",
+     "35"
+    ],
+    [
+     "potato",
+     "0.5",
+     "kg",
+     "15"
+    ]
+   ],
+   "payable": "130"
+  },
+  "id": "multi-demo-en",
+  "say": "Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."
+ },
+ {
+  "category": "multi_item",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ],
+    [
+     "onion",
+     "1",
+     "kg",
+     "35"
+    ],
+    [
+     "carrot",
+     "0.5",
+     "kg",
+     "30"
+    ]
+   ],
+   "payable": "145"
+  },
+  "id": "multi-3",
+  "say": "tomato 2 kg 40, onion 1 kg 35, carrot half kg 60"
+ },
+ {
+  "category": "telugu_roman",
+  "expect": {
+   "intent": "order",
+   "lang": "te",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ]
+   ],
+   "payable": "80"
+  },
+  "id": "te-roman-1",
+  "say": "tomato rendu kilo, kilo nalabhai"
+ },
+ {
+  "category": "telugu_roman",
+  "expect": {
+   "intent": "order",
+   "lang": "te",
+   "lines": [
+    [
+     "onion",
+     "1",
+     "kg",
+     "35"
+    ]
+   ],
+   "payable": "35"
+  },
+  "id": "te-roman-2",
+  "say": "ullipaya oka kilo muppai aidu"
+ },
+ {
+  "category": "telugu_roman",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "potato",
+     "0.5",
+     "kg",
+     "15"
+    ]
+   ],
+   "payable": "15"
+  },
+  "id": "te-roman-3",
+  "say": "bangaladumpa ara kilo muppai"
+ },
+ {
+  "category": "telugu_roman",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "1.5",
+     "kg",
+     "60"
+    ]
+   ],
+   "payable": "60"
+  },
+  "id": "te-roman-4",
+  "say": "tomato okatinnara kilo, kilo nalabhai"
+ },
+ {
+  "category": "telugu_roman",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "brinjal",
+     "2.5",
+     "kg",
+     "50"
+    ]
+   ],
+   "payable": "50"
+  },
+  "id": "te-roman-5",
+  "say": "vankaya rendunnara kilo, kilo iravai"
+ },
+ {
+  "category": "telugu_roman",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "ginger",
+     "0.25",
+     "kg",
+     "50"
+    ]
+   ],
+   "payable": "50"
+  },
+  "id": "te-roman-6",
+  "say": "allam pavu kilo, kilo rendu vandala"
+ },
+ {
+  "category": "telugu_roman",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "okra",
+     "0.75",
+     "kg",
+     "37.5"
+    ]
+   ],
+   "payable": "38",
+   "total": "37.5"
+  },
+  "id": "te-roman-7",
+  "say": "bendakaya mukkal kilo yabhai"
+ },
+ {
+  "category": "telugu_roman",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ]
+   ],
+   "payable": "80"
+  },
+  "id": "te-roman-8",
+  "say": "tomato rendu kilo nalabhai rupayalu"
+ },
+ {
+  "category": "telugu_roman",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ],
+    [
+     "onion",
+     "1",
+     "kg",
+     "35"
+    ],
+    [
+     "potato",
+     "0.5",
+     "kg",
+     "15"
+    ]
+   ],
+   "payable": "130"
+  },
+  "id": "te-roman-demo",
+  "say": "tomato rendu kilo, kilo nalabhai, ullipaya oka kilo muppai aidu, bangaladumpa ara kilo muppai"
+ },
+ {
+  "category": "telugu_roman",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "green_chilli",
+     "0.25",
+     "kg",
+     "20"
+    ]
+   ],
+   "payable": "20"
+  },
+  "id": "te-roman-9",
+  "say": "pachi mirchi pavu kilo, kilo enabhai"
+ },
+ {
+  "category": "telugu_script",
+  "expect": {
+   "intent": "order",
+   "lang": "te",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ]
+   ],
+   "payable": "80"
+  },
+  "id": "te-script-1",
+  "say": "టమాట రెండు కిలోలు కిలోకి 40 రూపాయలు"
+ },
+ {
+  "category": "telugu_script",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "onion",
+     "1",
+     "kg",
+     "35"
+    ]
+   ],
+   "payable": "35"
+  },
+  "id": "te-script-2",
+  "say": "ఉల్లిపాయలు ఒక కిలో 35 రూపాయలు"
+ },
+ {
+  "category": "telugu_script",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "potato",
+     "0.5",
+     "kg",
+     "15"
+    ]
+   ],
+   "payable": "15"
+  },
+  "id": "te-script-3",
+  "say": "బంగాళదుంప అర కిలో 30"
+ },
+ {
+  "category": "telugu_script",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "1.5",
+     "kg",
+     "60"
+    ]
+   ],
+   "payable": "60"
+  },
+  "id": "te-script-4",
+  "say": "టమాట ఒకటిన్నర కిలో, కిలో నలభై"
+ },
+ {
+  "category": "telugu_script",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "brinjal",
+     "2",
+     "kg",
+     "60"
+    ]
+   ],
+   "payable": "60"
+  },
+  "id": "te-script-5",
+  "say": "వంకాయ రెండు కిలోలు కిలో ముప్పై"
+ },
+ {
+  "category": "telugu_script",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "ginger",
+     "0.25",
+     "kg",
+     "25"
+    ]
+   ],
+   "payable": "25"
+  },
+  "id": "te-script-6",
+  "say": "అల్లం పావు కిలో, కిలో వంద"
+ },
+ {
+  "category": "telugu_script",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ],
+    [
+     "onion",
+     "1",
+     "kg",
+     "35"
+    ],
+    [
+     "potato",
+     "0.5",
+     "kg",
+     "15"
+    ]
+   ],
+   "payable": "130"
+  },
+  "id": "te-script-demo",
+  "say": "టమాట రెండు కిలోలు కిలో 40, ఉల్లిపాయ ఒక కిలో 35, బంగాళదుంప అర కిలో 30"
+ },
+ {
+  "category": "code_mixed",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ]
+   ],
+   "payable": "80"
+  },
+  "id": "mixed-1",
+  "say": "టమాట 2 kg, kilo 40"
+ },
+ {
+  "category": "code_mixed",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "onion",
+     "2",
+     "kg",
+     "60"
+    ]
+   ],
+   "payable": "60"
+  },
+  "id": "mixed-2",
+  "say": "onion రెండు కిలోలు 30 rupees"
+ },
+ {
+  "category": "code_mixed",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ]
+   ],
+   "payable": "80"
+  },
+  "id": "mixed-3",
+  "say": "tomato two kilo, kilo ki nalabhai"
+ },
+ {
+  "category": "counted",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "coriander",
+     "2",
+     "bunch",
+     "20"
+    ]
+   ],
+   "payable": "20"
+  },
+  "id": "count-1",
+  "say": "kothimeera rendu kattalu 10 rupees"
+ },
+ {
+  "category": "counted",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "lemon",
+     "5",
+     "piece",
+     "25"
+    ]
+   ],
+   "payable": "25"
+  },
+  "id": "count-2",
+  "say": "5 lemons at 5 rupees each"
+ },
+ {
+  "category": "counted",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "lemon",
+     "0.5",
+     "dozen",
+     "24"
+    ]
+   ],
+   "payable": "24"
+  },
+  "id": "count-3",
+  "say": "half dozen lemons, 48 rupees per dozen"
+ },
+ {
+  "category": "counted",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "coconut",
+     "2",
+     "piece",
+     "70"
+    ]
+   ],
+   "payable": "70"
+  },
+  "id": "count-4",
+  "say": "coconut 2 pieces 35"
+ },
+ {
+  "category": "counted",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "curry_leaves",
+     "1",
+     "bunch",
+     "10"
+    ]
+   ],
+   "payable": "10"
+  },
+  "id": "count-5",
+  "say": "curry leaves 1 bunch 10"
+ },
+ {
+  "category": "counted",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "coriander",
+     "3",
+     "bunch",
+     "30"
+    ]
+   ],
+   "payable": "30"
+  },
+  "id": "count-6",
+  "say": "కొత్తిమీర 3 కట్టలు 10 రూపాయలు"
+ },
+ {
+  "category": "correction",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "1.5",
+     "kg",
+     "60"
+    ],
+    [
+     "onion",
+     "1",
+     "kg",
+     "35"
+    ],
+    [
+     "potato",
+     "0.5",
+     "kg",
+     "15"
+    ]
+   ],
+   "payable": "110"
+  },
+  "id": "correct-qty-en",
+  "say": "Change tomatoes to one and a half kilos",
+  "setup": [
+   "Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."
+  ]
+ },
+ {
+  "category": "correction",
+  "expect": {
+   "intent": "price_only",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "70"
+    ],
+    [
+     "onion",
+     "1",
+     "kg",
+     "35"
+    ],
+    [
+     "potato",
+     "0.5",
+     "kg",
+     "15"
+    ]
+   ],
+   "payable": "120"
+  },
+  "id": "correct-rate-en",
+  "say": "Actually, tomatoes are 35 rupees per kilo today",
+  "setup": [
+   "Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."
+  ]
+ },
+ {
+  "category": "correction",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "1.5",
+     "kg",
+     "60"
+    ],
+    [
+     "onion",
+     "1",
+     "kg",
+     "35"
+    ],
+    [
+     "potato",
+     "0.5",
+     "kg",
+     "15"
+    ]
+   ],
+   "payable": "110"
+  },
+  "id": "correct-qty-te",
+  "say": "tomato okatinnara kilo cheyyi",
+  "setup": [
+   "tomato rendu kilo, kilo nalabhai, ullipaya oka kilo muppai aidu, bangaladumpa ara kilo muppai"
+  ]
+ },
+ {
+  "category": "correction",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "1.5",
+     "kg",
+     "60"
+    ],
+    [
+     "onion",
+     "1",
+     "kg",
+     "35"
+    ],
+    [
+     "potato",
+     "0.5",
+     "kg",
+     "15"
+    ]
+   ],
+   "payable": "110"
+  },
+  "id": "correct-qty-te-script",
+  "say": "టమాట ఒకటిన్నర కిలో చెయ్యి",
+  "setup": [
+   "టమాట రెండు కిలోలు కిలో 40, ఉల్లిపాయ ఒక కిలో 35, బంగాళదుంప అర కిలో 30"
+  ]
+ },
+ {
+  "category": "correction",
+  "expect": {
+   "intent": "remove",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ],
+    [
+     "potato",
+     "0.5",
+     "kg",
+     "15"
+    ]
+   ],
+   "payable": "95"
+  },
+  "id": "remove-te",
+  "say": "onion vaddu",
+  "setup": [
+   "Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."
+  ]
+ },
+ {
+  "category": "correction",
+  "expect": {
+   "intent": "remove",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ],
+    [
+     "onion",
+     "1",
+     "kg",
+     "35"
+    ]
+   ],
+   "payable": "115"
+  },
+  "id": "remove-en",
+  "say": "remove potatoes",
+  "setup": [
+   "Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."
+  ]
+ },
+ {
+  "category": "correction",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "2.5",
+     "kg",
+     "100"
+    ],
+    [
+     "onion",
+     "1",
+     "kg",
+     "35"
+    ],
+    [
+     "potato",
+     "0.5",
+     "kg",
+     "15"
+    ]
+   ],
+   "payable": "150"
+  },
+  "id": "add-more-te",
+  "say": "inko ara kilo tomato",
+  "setup": [
+   "Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."
+  ]
+ },
+ {
+  "category": "correction",
+  "expect": {
+   "intent": "price_only",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "70"
+    ],
+    [
+     "onion",
+     "1",
+     "kg",
+     "35"
+    ],
+    [
+     "potato",
+     "0.5",
+     "kg",
+     "15"
+    ]
+   ],
+   "payable": "120"
+  },
+  "id": "rate-word",
+  "say": "tomato rate 35",
+  "setup": [
+   "Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees."
+  ]
+ },
+ {
+  "category": "correction",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "500",
+     "g",
+     "20"
+    ]
+   ],
+   "payable": "20"
+  },
+  "id": "correct-to-grams",
+  "say": "change tomatoes to 500 grams",
+  "setup": [
+   "tomato 2 kilo 40"
+  ]
+ },
+ {
+  "category": "price_memory",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "76"
+    ]
+   ],
+   "payable": "76",
+   "rate_source": {
+    "tomato": "memory"
+   }
+  },
+  "id": "memory-1",
+  "say": "tomato 2 kilo",
+  "setup": [
+   "tomato rate 38"
+  ]
+ },
+ {
+  "category": "price_memory",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "3",
+     "kg",
+     "120"
+    ]
+   ],
+   "payable": "120",
+   "rate_source": {
+    "tomato": "memory"
+   }
+  },
+  "id": "memory-2",
+  "say": "tomato 3 kilo",
+  "setup": [
+   "tomato 1 kg 40",
+   "confirm"
+  ]
+ },
+ {
+  "category": "price_memory",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "64"
+    ]
+   ],
+   "payable": "64",
+   "rate_source": {
+    "tomato": "memory"
+   }
+  },
+  "id": "memory-3-te",
+  "say": "టమాట రెండు కిలోలు",
+  "setup": [
+   "టమాట ధర కిలో 32"
+  ]
+ },
+ {
+  "category": "price_memory",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "ginger",
+     "0.25",
+     "kg",
+     "50"
+    ]
+   ],
+   "payable": "50"
+  },
+  "id": "ask-rate-en",
+  "say": "200",
+  "setup": [
+   "ginger pavu kilo"
+  ]
+ },
+ {
+  "category": "price_memory",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "ginger",
+     "0.25",
+     "kg",
+     "50"
+    ]
+   ],
+   "payable": "50"
+  },
+  "id": "ask-rate-te",
+  "say": "కిలో రెండు వందలు",
+  "setup": [
+   "అల్లం పావు కిలో"
+  ]
+ },
+ {
+  "category": "price_memory",
+  "expect": {
+   "awaiting": [
+    "tomato"
+   ],
+   "intent": "order",
+   "lines": []
+  },
+  "id": "asks-for-rate",
+  "say": "tomato 2"
+ },
+ {
+  "category": "query",
+  "expect": {
+   "intent": "query",
+   "query": {
+    "bills": 2,
+    "total": "170"
+   }
+  },
+  "id": "query-total",
+  "say": "How much did I sell today?",
+  "setup": [
+   "Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees.",
+   "confirm upi",
+   "tomato 1 kg 40",
+   "confirm"
+  ]
+ },
+ {
+  "category": "query",
+  "expect": {
+   "intent": "query",
+   "query": {
+    "bills": 2,
+    "item": [
+     "tomato",
+     "3 kg",
+     "120"
+    ]
+   }
+  },
+  "id": "query-item",
+  "say": "how many kilos of tomatoes did I sell today",
+  "setup": [
+   "Two kilos tomatoes, 40 rupees per kilo. One kilo onions, 35 rupees. Half kilo potatoes, 30 rupees.",
+   "confirm upi",
+   "tomato 1 kg 40",
+   "confirm"
+  ]
+ },
+ {
+  "category": "query",
+  "expect": {
+   "intent": "query",
+   "lang": "te",
+   "query": {
+    "bills": 1,
+    "total": "130"
+   }
+  },
+  "id": "query-te",
+  "say": "ఈరోజు ఎంత అమ్మాను",
+  "setup": [
+   "tomato rendu kilo, kilo nalabhai, ullipaya oka kilo muppai aidu, bangaladumpa ara kilo muppai",
+   "sari"
+  ]
+ },
+ {
+  "category": "query",
+  "expect": {
+   "intent": "query",
+   "query": {
+    "bills": 0
+   }
+  },
+  "id": "query-unconfirmed",
+  "say": "show today's bills",
+  "setup": [
+   "tomato 2 kilo 40"
+  ]
+ },
+ {
+  "category": "confirm",
+  "expect": {
+   "intent": "confirm",
+   "lines": [],
+   "ok": true,
+   "payment": "upi"
+  },
+  "id": "confirm-upi",
+  "say": "confirm upi",
+  "setup": [
+   "tomato 2 kilo 40"
+  ]
+ },
+ {
+  "category": "confirm",
+  "expect": {
+   "intent": "confirm",
+   "lines": [],
+   "ok": true,
+   "payment": "cash"
+  },
+  "id": "confirm-te",
+  "say": "సరే",
+  "setup": [
+   "tomato 2 kilo 40"
+  ]
+ },
+ {
+  "category": "confirm",
+  "expect": {
+   "intent": "cancel",
+   "lines": []
+  },
+  "id": "cancel",
+  "say": "cancel",
+  "setup": [
+   "tomato 2 kilo 40"
+  ]
+ },
+ {
+  "category": "confirm",
+  "expect": {
+   "intent": "confirm",
+   "ok": false
+  },
+  "id": "confirm-empty",
+  "say": "confirm"
+ },
+ {
+  "category": "failure",
+  "expect": {
+   "intent": "unknown",
+   "lines": [],
+   "ok": false
+  },
+  "id": "no-vegetable",
+  "say": "2 kilo 40"
+ },
+ {
+  "category": "failure",
+  "expect": {
+   "intent": "unknown",
+   "lines": [],
+   "ok": false
+  },
+  "id": "nonsense",
+  "say": "hello how are you"
+ },
+ {
+  "category": "failure",
+  "expect": {
+   "intent": "price_only",
+   "lines": []
+  },
+  "id": "price-statement",
+  "say": "tomato 40"
+ },
+ {
+  "category": "failure",
+  "expect": {
+   "intent": "price_only",
+   "lines": [],
+   "ok": false
+  },
+  "id": "item-only",
+  "say": "beetroot"
+ },
+ {
+  "category": "failure",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "200",
+     "kg",
+     "8000"
+    ]
+   ],
+   "payable": "8000",
+   "warnings": true
+  },
+  "id": "huge-qty-warns",
+  "say": "tomato 200 kilo 40"
+ },
+ {
+  "category": "grams",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "1.2",
+     "kg",
+     "48"
+    ]
+   ],
+   "payable": "48"
+  },
+  "id": "compound-weight",
+  "say": "1 kg 200 gram tomato 40"
+ },
+ {
+  "category": "decimal",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ]
+   ],
+   "payable": "80"
+  },
+  "id": "price-is-total",
+  "say": "tomato 2kg 80 rupees total"
+ },
+ {
+  "category": "telugu_roman",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "70"
+    ]
+   ],
+   "payable": "70"
+  },
+  "id": "total-word-te",
+  "say": "tomato rendu kilo mottham 70"
+ },
+ {
+  "category": "price_memory",
+  "expect": {
+   "awaiting": [],
+   "intent": "price_only",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ]
+   ],
+   "payable": "80"
+  },
+  "id": "answer-rate-with-item",
+  "say": "tomato 40",
+  "setup": [
+   "tomato 2"
+  ]
+ },
+ {
+  "category": "code_mixed",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "onion",
+     "2",
+     "kg",
+     "60"
+    ]
+   ],
+   "payable": "60"
+  },
+  "id": "stt-loanwords-1",
+  "say": "ఆనియన్ 2 కేజీస్ 30 రూపీస్ పర్ కిలో"
+ },
+ {
+  "category": "code_mixed",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "potato",
+     "0.5",
+     "kg",
+     "14"
+    ]
+   ],
+   "payable": "14"
+  },
+  "id": "stt-loanwords-2",
+  "say": "పొటాటో హాఫ్ కిలో 28"
+ },
+ {
+  "category": "telugu_script",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "1.5",
+     "kg",
+     "60"
+    ]
+   ],
+   "payable": "60"
+  },
+  "id": "stt-digits-te",
+  "say": "టమాట 1.5 కిలో, కిలో 40"
+ },
+ {
+  "category": "telugu_script",
+  "expect": {
+   "intent": "order",
+   "lines": [
+    [
+     "tomato",
+     "2",
+     "kg",
+     "80"
+    ]
+   ],
+   "payable": "80"
+  },
+  "id": "telugu-digits",
+  "say": "టమాట ౨ కిలోలు కిలో ౪౦"
+ }
+]

@@ -1,0 +1,21 @@
+{
+  "name": "mandimate-app",
+  "version": "0.3.0",
+  "private": true,
+  "description": "MandiMate Android app: voice billing that works offline on the phone",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "sync": "cap sync android",
+    "apk": "cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor-community/speech-recognition": "7.0.1",
+    "@capacitor-community/text-to-speech": "8.0.2",
+    "@capacitor/android": "8.6.3",
+    "@capacitor/core": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  }
+}

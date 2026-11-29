@@ -163,6 +163,8 @@ def _known(token: str) -> bool:
 def normalise(text: str) -> str:
     text = unicodedata.normalize("NFC", text).lower()
     text = text.replace("‌", "").replace("‍", "")  # ZWNJ/ZWJ from Telugu IMEs
+    # Telugu digits (౦-౯) as some speech engines write them -> ASCII
+    text = re.sub("[\u0c66-\u0c6f]", lambda m: str(ord(m[0]) - 0x0C66), text)
     for frac, repl in _FRACTIONS.items():
         # "1½" -> "1 0.5" is joined back by the number parser ("N and a half")
         text = text.replace(frac, repl)

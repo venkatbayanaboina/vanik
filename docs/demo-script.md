@@ -13,6 +13,11 @@ calculation, a correction, saving, and getting the day's sales back.
 
 ## Before you start
 
+**Using the Android app (recommended):** install the APK (see `app/README.md`), set the
+Sarvam key in Settings and tap **Test voice**. Then turn on **airplane mode** once
+during the demo: billing keeps working, and judges remember that. The steps below are
+the same in the app and the web version.
+
 1. Start the server with `SARVAM_API_KEY` set and check the app shows
    "వినికిడి: sarvam · వాయిస్: sarvam" under the mic. Run
    `uv run python -m mandimate.voice_eval loopback` the day before.

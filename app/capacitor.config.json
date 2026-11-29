@@ -1,0 +1,8 @@
+{
+  "appId": "in.mandimate.app",
+  "appName": "MandiMate",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

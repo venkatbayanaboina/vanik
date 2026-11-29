@@ -18,3 +18,43 @@ jobs:
         run: uv run pytest -q
       - name: Evaluation report
         run: uv run python -m mandimate.evaluation
+      - name: App data is in sync with the Python vocabulary and test cases
+        run: uv run python scripts/export_app_data.py --check
+
+  app:
+    # the Android app's on-device JavaScript port must pass the same cases
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+
+  apk:
+    needs: app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npx cap sync android
+      - run: cd android && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mandimate-debug-apk
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
