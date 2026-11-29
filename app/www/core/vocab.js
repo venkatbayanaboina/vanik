@@ -961,14 +961,28 @@ export default {
    "add",
    "another",
    "extra",
+   "inka",
+   "inkaa",
    "inko",
    "inkoka",
+   "kalapandi",
+   "kalupu",
    "marinta",
+   "maro",
+   "marokati",
+   "marokka",
    "more",
    "plus",
+   "ఇంకా",
    "ఇంకొక",
    "ఇంకో",
-   "మరింత"
+   "కలపండి",
+   "కలిపి",
+   "కలుపు",
+   "మరింత",
+   "మరొక",
+   "మరొకటి",
+   "మరో"
   ],
   "BILL_WORDS": [
    "bill",
@@ -1020,6 +1034,7 @@ export default {
   ],
   "CORRECTION_WORDS": [
    "actually",
+   "chaalu",
    "change",
    "chey",
    "cheyi",
@@ -1029,14 +1044,30 @@ export default {
    "kaadu",
    "kadu",
    "maarchu",
+   "maatrame",
    "make",
    "marchu",
+   "matrame",
+   "only",
    "set",
    "update",
    "కాదు",
+   "చాలు",
    "చెయ్యి",
    "చేయి",
+   "మాత్రమే",
    "మార్చు"
+  ],
+  "DISCOUNT_WORDS": [
+   "concession",
+   "discount",
+   "kammi",
+   "off",
+   "rebate",
+   "thaggimpu",
+   "కమ్మి",
+   "డిస్కౌంట్",
+   "తగ్గింపు"
   ],
   "DUE_WORDS": [
    "appulu",
@@ -1103,6 +1134,15 @@ export default {
    "వందల",
    "వందలు"
   ],
+  "LAST_WORDS": [
+   "aakhari",
+   "chivari",
+   "chivaridi",
+   "last",
+   "ఆఖరి",
+   "చివరి",
+   "చివరిది"
+  ],
   "NAME_WORDS": [
    "account",
    "khata",
@@ -1115,6 +1155,19 @@ export default {
    "పేరు",
    "పేరు మీద",
    "పేరుమీద"
+  ],
+  "ONE_MORE_WORDS": [
+   "another",
+   "inko",
+   "inkoka",
+   "maro",
+   "marokati",
+   "marokka",
+   "ఇంకొక",
+   "ఇంకో",
+   "మరొక",
+   "మరొకటి",
+   "మరో"
   ],
   "PAID_WORDS": [
    "gave",
@@ -1134,6 +1187,14 @@ export default {
    "కట్టింది",
    "జమ"
   ],
+  "PERCENT_WORDS": [
+   "%",
+   "percent",
+   "percentage",
+   "shatam",
+   "పర్సెంట్",
+   "శాతం"
+  ],
   "PER_WORDS": [
    "/",
    "each",
@@ -1144,6 +1205,15 @@ export default {
    "కి",
    "కు",
    "పర్"
+  ],
+  "PRICE_ASK_WORDS": [
+   "dara",
+   "dhara",
+   "price",
+   "rate",
+   "ధర",
+   "రేటు",
+   "రేట్"
   ],
   "QUARTER_WORDS": [
    "paav",
@@ -1163,6 +1233,19 @@ export default {
    "rate",
    "rete",
    "ధర"
+  ],
+  "REDUCE_WORDS": [
+   "less",
+   "minus",
+   "reduce",
+   "tagginchu",
+   "taggincu",
+   "takkuva",
+   "thagginchu",
+   "thakkuva",
+   "తక్కువ",
+   "తగ్గించండి",
+   "తగ్గించు"
   ],
   "REMOVE_WORDS": [
    "cancel item",
@@ -1286,6 +1369,16 @@ export default {
    "total",
    "టోటల్",
    "మొత్తం"
+  ],
+  "UNDO_WORDS": [
+   "mundu laaga",
+   "previous",
+   "undo",
+   "venakki",
+   "venukki",
+   "ముందులా",
+   "వెనక్కి",
+   "వెనక్కు"
   ],
   "YESTERDAY_WORDS": [
    "ninna",

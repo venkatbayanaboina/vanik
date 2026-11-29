@@ -16,8 +16,8 @@ test("a new vegetable is understood in Telugu and English, by weight", () => {
   const bot = new Assistant(store);
   bot.handle("పనసకాయ రెండు కిలోలు కిలో 50");
   assert.deepEqual(bill(store), [["my_jackfruit", "2", "kg", "100"]]);
-  bot.handle("panasa ara kilo"); // own extra name; naming it again changes the line, price remembered
-  assert.deepEqual(bill(store), [["my_jackfruit", "0.5", "kg", "25"]]);
+  bot.handle("panasa ara kilo"); // own extra name; naming it again adds half a kilo
+  assert.deepEqual(bill(store), [["my_jackfruit", "2.5", "kg", "125"]]);
   assert.equal(ITEMS_BY_KEY.my_jackfruit.telugu, "పనసకాయ");
 });
 

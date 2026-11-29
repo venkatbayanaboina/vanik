@@ -148,6 +148,7 @@ function renderBill(bill) {
   const ro = Number(bill?.round_off || 0);
   $("#hero-sub").textContent = !lines.length ? "" : [
     T(`${lines.length} వస్తువులు`, `${lines.length} item${lines.length === 1 ? "" : "s"}`),
+    bill.discount ? T(`తగ్గింపు${bill.discount_label ? ` ${bill.discount_label}` : ""} −₹${bill.discount}`, `discount${bill.discount_label ? ` ${bill.discount_label}` : ""} −₹${bill.discount}`) : "",
     ro ? `₹${bill.total} → ₹${bill.payable}` : "",
   ].filter(Boolean).join("  ·  ");
   $("#warnings").replaceChildren(...(bill?.warnings || []).map((w) =>
@@ -227,9 +228,36 @@ async function send(text, voice = true) {
   state.lastVoice = voice;
   showHeard(text);
   try {
-    handleResult(await api("/api/command", { method: "POST", body: JSON.stringify({ text }) }));
+    const r = await api("/api/command", { method: "POST", body: JSON.stringify({ text }) });
+    handleResult(r);
+    showEngine(r);
   } catch (e) {
     toast(e.message, false);
+  }
+}
+
+// Which engine understood the sentence: Sarvam AI (any phrasing) or the offline
+// rules (fixed patterns). If AI should have run but didn't, say why, once.
+const ENGINE_WHY = {
+  no_key: ["Sarvam కీ లేదు", "no Sarvam key"],
+  smart_off: ["స్మార్ట్ అర్థం ఆఫ్", "smart understanding off"],
+  offline: ["ఇంటర్నెట్ లేదు", "offline"],
+  network: ["Sarvam చేరలేదు", "Sarvam not reachable"],
+  key_rejected: ["Sarvam కీ పనిచేయలేదు/క్రెడిట్స్ లేవు", "Sarvam key rejected or no credits"],
+  unchecked: ["AI సంఖ్యలు సరిపోలలేదు", "AI numbers didn't match what was said"],
+};
+const warnedWhy = new Set();
+function showEngine(r) {
+  if (!r.engine) return;
+  const why = r.engine_why || "";
+  const [te, en] = ENGINE_WHY[why] || [why.replace(/^error: /, ""), why.replace(/^error: /, "")];
+  const chip = h("button", { type: "button", class: `engine ${r.engine}`, onclick: openSettings,
+    title: r.engine === "ai" ? "Sarvam AI" : `${T(te, en)}` },
+    r.engine === "ai" ? "✦ Sarvam AI" : `${T("ఆఫ్‌లైన్ నియమాలు", "Offline rules")}${why ? ` · ${T(te, en)}` : ""}`);
+  $("#heard").append(" ", chip);
+  if (r.engine === "rules" && why && !["smart_off", "no_key"].includes(why) && !warnedWhy.has(why)) {
+    warnedWhy.add(why);
+    toast(T(`Sarvam AI వాడలేదు: ${te}. ఆఫ్‌లైన్ నియమాలతో అర్థం చేసుకున్నాను.`, `Sarvam AI not used: ${en}. Understood with offline rules.`), false, 5000);
   }
 }
 
@@ -252,7 +280,7 @@ function handleResult(r) {
     renderBill(r.bill);
     // the screen already shows the bill: only surface questions, notes and problems
     const ask = (r.awaiting_rate || []).length || !r.ok
-      || ["query", "cancel", "read_bill", "ask", "unclear", "customer_payment"].includes(r.intent);
+      || ["query", "cancel", "read_bill", "ask", "unclear", "customer_payment", "undo", "discount", "price_query"].includes(r.intent);
     if (ask) toast(text, r.ok, r.intent === "ask" ? 6000 : 3200);
     else if (r.notes?.length) toast(r.notes[0], true);
   }
@@ -383,7 +411,7 @@ $("#open-keys").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------- saving with a name / split
-const APP_VERSION = "0.6.0";
+const APP_VERSION = "0.7.0";
 const MODE_LABEL = (m) => T(...(PAY[m] || [m, m]));
 
 async function confirmWith(body) {
@@ -1083,11 +1111,17 @@ function micTap() {
   mic.addEventListener("click", (e) => { if (e.detail === 0) micTap(); }); // keyboard / screen reader
   mic.addEventListener("contextmenu", (e) => e.preventDefault());
 }
+$("#mode-hint").addEventListener("click", () => openSettings());
 $(".empty-orb").addEventListener("click", () => { if (state.phase === "idle") startListening(); });
 
 // ---------------------------------------------------------------- connectivity
 function refreshNet() {
   const online = navigator.onLine !== false;
+  const hint = $("#mode-hint");
+  const ai = Boolean(sarvamKey()) && online && state.settings.smart !== false;
+  hint.hidden = ai;
+  hint.textContent = !sarvamKey() ? T("ఆఫ్‌లైన్ నియమాలు · ఏ విధంగా మాట్లాడినా అర్థం కావాలంటే Sarvam కీ పెట్టండి", "Offline rules · add a Sarvam key to speak freely")
+    : T("ఆఫ్‌లైన్ నియమాలు · ఇంటర్నెట్ లేదు", "Offline rules · no internet");
   $("#net").classList.toggle("off", !online);
   $("#net-label").textContent = online ? "" : T("ఆఫ్‌లైన్", "Offline");
   $("#net").title = online ? "online" : "offline";
@@ -1104,6 +1138,7 @@ applyLang();
 refreshBill();
 api("/api/settings").then((st) => {
   state.settings = st || {};
+  refreshNet();
   applyShop();
   if (!state.settings.onboarded) onboarding();
 });

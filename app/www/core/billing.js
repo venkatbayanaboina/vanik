@@ -129,20 +129,38 @@ export class Line {
 }
 
 export class Bill {
-  constructor(lines = []) {
+  /** discount: null, {kind: "amount", value} (rupees) or {kind: "percent", value}. */
+  constructor(lines = [], discount = null) {
     this.lines = lines;
+    this.discount = discount;
   }
 
   get total() {
     return this.lines.reduce((sum, line) => sum.add(line.amount), ZERO);
   }
 
+  /** The discount in rupees (to the paisa), never more than the total. */
+  get discountAmount() {
+    if (!this.discount) return ZERO;
+    const value = Frac.of(this.discount.value);
+    const amount = this.discount.kind === "percent" ? this.total.mul(value).div(100).round(2) : value;
+    return amount.gt(this.total) ? this.total : amount;
+  }
+
   get payable() {
-    return this.total.round(0);
+    return this.total.sub(this.discountAmount).round(0);
   }
 
   get roundOff() {
-    return this.payable.sub(this.total).round(2);
+    return this.payable.sub(this.total.sub(this.discountAmount)).round(2);
+  }
+
+  discountJSON() {
+    return this.discount ? { kind: this.discount.kind, value: Frac.of(this.discount.value).toString() } : null;
+  }
+
+  static discountFrom(j) {
+    return j ? { kind: j.kind === "percent" ? "percent" : "amount", value: F(j.value) } : null;
   }
 
   find(item) {

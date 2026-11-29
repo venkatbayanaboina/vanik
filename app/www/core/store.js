@@ -56,7 +56,7 @@ export class Store {
 
   loadDraft(vendor) {
     const d = this._read(vendor).draft;
-    return d ? new Bill(d.lines.map(Line.fromJSON)) : new Bill();
+    return d ? new Bill(d.lines.map(Line.fromJSON), Bill.discountFrom(d.discount)) : new Bill();
   }
 
   saveDraft(vendor, bill) {
@@ -67,6 +67,7 @@ export class Store {
       data.draft = {
         createdAt: data.draft?.createdAt || this.now().toISOString(),
         lines: bill.lines.map((l) => l.toJSON()),
+        discount: bill.discountJSON(),
       };
     }
     this._write(vendor, data);
@@ -81,7 +82,7 @@ export class Store {
   confirmDraft(vendor, payments, customerId = null) {
     const data = this._read(vendor);
     if (!data.draft) return null;
-    const bill = new Bill(data.draft.lines.map(Line.fromJSON));
+    const bill = new Bill(data.draft.lines.map(Line.fromJSON), Bill.discountFrom(data.draft.discount));
     const now = this.now();
     if (typeof payments === "string") payments = [{ mode: payments, amount: bill.payable.toString() }];
     payments = payments.filter((p) => F(p.amount).gt(0));
@@ -98,6 +99,7 @@ export class Store {
       payments,
       customerId,
       lines: data.draft.lines,
+      discount: data.draft.discount || null,
       total: bill.total.toString(),
       payable: bill.payable.toString(),
       roundOff: bill.roundOff.toString(),
@@ -127,7 +129,7 @@ export class Store {
   // ------------------------------------------------------------- history
 
   _saved(b) {
-    const bill = new Bill(b.lines.map(Line.fromJSON));
+    const bill = new Bill(b.lines.map(Line.fromJSON), Bill.discountFrom(b.discount));
     return { id: b.id, status: b.status, confirmedAt: new Date(b.confirmedAt), day: b.day,
              paymentMode: b.paymentMode, customerId: b.customerId || null,
              payments: b.payments || [{ mode: b.paymentMode || "cash", amount: bill.payable.toString() }],

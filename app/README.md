@@ -23,7 +23,13 @@ Play Store.
 | Say (any language mix, any order) | What happens |
 |---|---|
 | "బియ్యం 5 కిలోలు 60, oil one litre 150" | adds both lines |
-| "no, make the rice 3 kilos" / "టమాట ధర 45" | changes quantity / rate |
+| "tomato 1 kilo" again / "ఇంకో కిలో టమాట" / "inka ara kilo" | **adds** to the line already on the bill |
+| "rice 3 kilo cheyyi" / "make it 3" / "టమాట 1 కిలో మాత్రమే" | sets the quantity |
+| "tomato 1 kilo less" / "అర కిలో తగ్గించు" | reduces it (removes it at zero) |
+| "టమాట ధర 45" / "tomato rate 45" | changes the rate |
+| "10 rupees discount" / "5 percent discount" / "discount teeseyi" | discount on the bill |
+| "undo" / "వెనక్కి" | steps back one change |
+| "tomato rate entha?" / "last item teeseyi" | tells the price / removes the last line |
 | "ఉల్లిపాయ వద్దు" / "remove everything" | removes a line / clears the bill |
 | "total ఎంత?" / "bill malli cheppu" | reads the bill back |
 | "Good Day biscuits 3 packets 10 each" | unknown products are added to your items |
@@ -31,7 +37,9 @@ Play Store.
 | "అప్పు" | asks "whose name?", then listens for the name |
 | "Ramesh 100 kattadu" / "రమేష్ బాకీ ఎంత" | records a payment / tells the balance |
 
-Tap the mic to talk; it stops when you stop. In a crowd, **press and hold** the mic: it
+Under what you said, a chip shows who understood it: **✦ Sarvam AI** (any phrasing) or
+**Offline rules** (fixed patterns), with the reason AI was not used (no key, no internet,
+key rejected…). Tap the mic to talk; it stops when you stop. In a crowd, **press and hold** the mic: it
 listens only while your finger is down.
 
 ## How it works

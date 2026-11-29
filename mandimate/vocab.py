@@ -757,6 +757,12 @@ CORRECTION_WORDS = {
     "మార్చు",
     "కాదు",
     "set",
+    "only",
+    "matrame",
+    "maatrame",
+    "మాత్రమే",
+    "chaalu",
+    "చాలు",
 }
 ADD_MORE_WORDS = {
     "more",
@@ -770,6 +776,65 @@ ADD_MORE_WORDS = {
     "ఇంకో",
     "ఇంకొక",
     "మరింత",
+    "inka",
+    "inkaa",
+    "ఇంకా",
+    "maro",
+    "marokati",
+    "marokka",
+    "మరో",
+    "మరొక",
+    "మరొకటి",
+    "kalupu",
+    "kalapandi",
+    "కలుపు",
+    "కలపండి",
+    "కలిపి",
+}
+# extra operations on the open bill (phone app)
+DISCOUNT_WORDS = {
+    "discount",
+    "off",
+    "rebate",
+    "concession",
+    "thaggimpu",
+    "తగ్గింపు",
+    "డిస్కౌంట్",
+    "kammi",
+    "కమ్మి",
+}
+PERCENT_WORDS = {"percent", "%", "percentage", "shatam", "శాతం", "పర్సెంట్"}
+UNDO_WORDS = {"undo", "venakki", "venukki", "వెనక్కి", "వెనక్కు", "ముందులా", "mundu laaga", "previous"}
+LAST_WORDS = {"last", "chivari", "chivaridi", "aakhari", "చివరి", "చివరిది", "ఆఖరి"}
+PRICE_ASK_WORDS = {"price", "rate", "dhara", "dara", "ధర", "రేటు", "రేట్"}
+
+# "one more" words: the number one is inside the word ("ఇంకో కిలో" = 1 more kilo)
+ONE_MORE_WORDS = {
+    "inko",
+    "inkoka",
+    "ఇంకో",
+    "ఇంకొక",
+    "maro",
+    "marokati",
+    "marokka",
+    "మరో",
+    "మరొక",
+    "మరొకటి",
+    "another",
+}
+# take some away from a line already on the bill
+REDUCE_WORDS = {
+    "less",
+    "minus",
+    "reduce",
+    "takkuva",
+    "thakkuva",
+    "taggincu",
+    "tagginchu",
+    "thagginchu",
+    "తగ్గించు",
+    "తగ్గించండి",
+    "తక్కువ",
 }
 REMOVE_WORDS = {
     "remove",

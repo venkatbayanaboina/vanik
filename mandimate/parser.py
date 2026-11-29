@@ -50,6 +50,7 @@ class Command:
     lines: list[ParsedLine] = field(default_factory=list)
     correction: bool = False
     add_more: bool = False
+    reduce: bool = False  # "tomato 1 kilo less": take away from the line on the bill
     payment: str | None = None
     query: Query | None = None
     removed: list[str] = field(default_factory=list)
@@ -654,6 +655,12 @@ def parse(text: str) -> Command:
         resolve_bares(line)
     correction = _has(tokens, vocab.CORRECTION_WORDS)
     add_more = _has(tokens, vocab.ADD_MORE_WORDS)
+    reduce = _has(tokens, vocab.REDUCE_WORDS)
+    if _has(tokens, vocab.ONE_MORE_WORDS):  # "ఇంకో కిలో టమాట": the 1 is inside "ఇంకో"
+        for ln in lines:
+            if ln.item and ln.qty is None and ln.price is None:
+                ln.qty = Decimal("1")
+                ln.unit = ln.unit or vocab.ITEMS_BY_KEY[ln.item].default_unit
 
     item_lines = [ln for ln in lines if ln.item]
     loose = [ln for ln in lines if not ln.item]
@@ -669,6 +676,7 @@ def parse(text: str) -> Command:
             lines=item_lines,
             correction=correction,
             add_more=add_more,
+            reduce=reduce,
             payment=payment,
             lang=lang,
             unresolved=unresolved,

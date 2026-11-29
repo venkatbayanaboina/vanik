@@ -471,6 +471,18 @@ export function parse(text) {
   const items = lexes.filter((l) => l.kind === "ITEM").map((l) => l.value);
   const numbers = lexes.filter((l) => l.kind === "NUM");
 
+  // before "cancel": "discount cancel" must not clear the bill
+  if (hasAny(tokens, S.UNDO_WORDS) && !items.length && !numbers.length) return command("undo", { lang });
+  if (hasAny(tokens, S.DISCOUNT_WORDS) && !items.length) {
+    const off = hasAny(tokens, S.REMOVE_WORDS) || hasAny(tokens, S.CANCEL_WORDS) || !numbers.length;
+    return command("discount", { lang, discount: off ? null
+      : { kind: hasAny(tokens, S.PERCENT_WORDS) ? "percent" : "amount", value: numbers[0].value.toString() } });
+  }
+  if (hasAny(tokens, S.REMOVE_WORDS) && hasAny(tokens, S.LAST_WORDS) && !items.length) return command("remove_last", { lang });
+  if (items.length === 1 && !numbers.length && hasAny(tokens, S.PRICE_ASK_WORDS) && hasAny(tokens, S.HOW_MUCH_WORDS)) {
+    return command("price_query", { lang, item: items[0] });
+  }
+
   if (hasAny(tokens, S.CANCEL_WORDS) && !items.length) return command("cancel", { lang });
 
   const asks = hasAny(tokens, S.SALES_WORDS) || (hasAny(tokens, S.SHOW_WORDS) && hasAny(tokens, S.BILL_WORDS));
@@ -518,6 +530,12 @@ export function parse(text) {
   lines.forEach(resolveBares);
   const correction = hasAny(tokens, S.CORRECTION_WORDS);
   const addMore = hasAny(tokens, S.ADD_MORE_WORDS);
+  const reduce = hasAny(tokens, S.REDUCE_WORDS);
+  if (hasAny(tokens, S.ONE_MORE_WORDS)) { // "ఇంకో కిలో టమాట": the 1 is inside "ఇంకో"
+    for (const ln of lines) {
+      if (ln.item && ln.qty === null && ln.price === null) { ln.qty = F(1); ln.unit = ln.unit || ITEMS_BY_KEY[ln.item].defaultUnit; }
+    }
+  }
   const itemLines = lines.filter((l) => l.item);
   const loose = lines.filter((l) => !l.item);
   const unresolved = loose
@@ -526,7 +544,7 @@ export function parse(text) {
 
   if (itemLines.length) {
     const intent = itemLines.some((l) => l.qty !== null) ? "order" : "price_only";
-    return command(intent, { lines: itemLines, correction, addMore, payment, lang, unresolved });
+    return command(intent, { lines: itemLines, correction, addMore, reduce, payment, lang, unresolved });
   }
   if (loose.length === 1 && loose[0].price !== null && loose[0].qty === null) {
     return command("price_only", { lang, barePrice: loose[0].price, barePriceUnit: loose[0].priceUnit });

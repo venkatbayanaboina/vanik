@@ -301,7 +301,23 @@ class Assistant:
 
             qty, unit = pl.qty, pl.unit or item.default_unit
             if existing is not None:
-                if cmd.add_more and convertible(unit, existing.unit):
+                # Naming an item that is on the bill ADDS to it ("tomato 1 kilo" again =
+                # one more kilo); "change/cheyyi/only" sets it; "less/taggincu" reduces it.
+                mode = "set" if cmd.correction else ("reduce" if cmd.reduce else "add")
+                if mode != "set" and not convertible(unit, existing.unit):
+                    mode = "set"
+                if mode == "reduce":
+                    _, cut_base = to_base(qty, unit)
+                    _, one = to_base(Decimal("1"), existing.unit)
+                    left = existing.qty - cut_base / one
+                    if left <= 0:
+                        draft.lines = [ln for ln in draft.lines if ln is not existing]
+                        en.append(f"Removed {item.english}.")
+                        te.append(f"{item.telugu} తీసేశాను.")
+                        continue
+                    existing.qty = left
+                    verb_en, verb_te = "Reduced", "తగ్గించాను"
+                elif mode == "add":
                     _, add_base = to_base(qty, unit)
                     _, one = to_base(Decimal("1"), existing.unit)
                     existing.qty = existing.qty + add_base / one

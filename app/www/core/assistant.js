@@ -3,8 +3,8 @@
 // price was used; a correction changes exactly what was named; nothing is saved
 // until the vendor confirms.
 
-import { F } from "./frac.js";
-import { BillingError, Line, Rate, Unit, convertible, describeQty, fmtMoney, fmtQty, toBase } from "./billing.js";
+import { F, Frac } from "./frac.js";
+import { Bill, BillingError, Line, Rate, Unit, convertible, describeQty, fmtMoney, fmtQty, toBase } from "./billing.js";
 import { ITEMS_BY_KEY, parse } from "./parser.js";
 import { addDays, istTime } from "./store.js";
 
@@ -66,6 +66,8 @@ export function serializeBill(bill) {
     total: fmtMoney(bill.total),
     payable: fmtMoney(bill.payable),
     round_off: fmtMoney(bill.roundOff),
+    discount: bill.discount ? fmtMoney(bill.discountAmount) : null,
+    discount_label: bill.discount ? (bill.discount.kind === "percent" ? `${fmtQty(Frac.of(bill.discount.value))}%` : null) : null,
     warnings: bill.warnings(),
   };
 }
@@ -106,7 +108,15 @@ export class Assistant {
 
   /** Runs an already-understood command (from the rules or the language model). */
   run(cmd, text, vendor = "demo", source = "rules") {
+    const before = this._snapshot(vendor);
     const r = this._pending(cmd, text, vendor) || this._dispatch(cmd, vendor);
+    if (cmd.intent !== "undo" && r.intent !== "confirm") {
+      const after = this._snapshot(vendor);
+      if (after !== before) {
+        const session = this.store.getSession(vendor);
+        this.store.setSession(vendor, { ...session, undo: [...(session.undo || []), before].slice(-15) });
+      }
+    }
     r.source = r.source === "rules" ? source : r.source;
     if (r.bill === null) {
       const draft = this.store.loadDraft(vendor);
@@ -117,8 +127,61 @@ export class Assistant {
     return r;
   }
 
+  _snapshot(vendor) {
+    const d = this.store.loadDraft(vendor);
+    return JSON.stringify({ lines: d.lines.map((l) => l.toJSON()), discount: d.discountJSON() });
+  }
+
+  _undo(vendor, lang) {
+    const session = this.store.getSession(vendor);
+    const stack = session.undo || [];
+    if (!stack.length) return reply("undo", "Nothing to undo.", "వెనక్కి తీసుకోవడానికి ఏమీ లేదు.", lang, { ok: false });
+    const snap = JSON.parse(stack[stack.length - 1]);
+    const bill = new Bill(snap.lines.map(Line.fromJSON), Bill.discountFrom(snap.discount));
+    this.store.saveDraft(vendor, bill);
+    this.store.setSession(vendor, { ...session, undo: stack.slice(0, -1), awaiting_rate: [], pending_save: null });
+    return reply("undo", bill.lines.length ? `Undone. Total ₹${fmtMoney(bill.payable)}.` : "Undone. The bill is empty.",
+      bill.lines.length ? `వెనక్కి తీసుకున్నాను. మొత్తం ${fmtMoney(bill.payable)} రూపాయలు.` : "వెనక్కి తీసుకున్నాను. బిల్లు ఖాళీ.", lang);
+  }
+
+  _discount(vendor, discount, lang) {
+    const draft = this.store.loadDraft(vendor);
+    if (!draft.lines.length) return reply("discount", "There is no open bill.", "బిల్లు లేదు.", lang, { ok: false });
+    if (discount && discount.kind === "percent" && F(discount.value).gt(100)) {
+      return reply("discount", "A discount cannot be more than 100%.", "100% కంటే ఎక్కువ తగ్గింపు కుదరదు.", lang, { ok: false });
+    }
+    draft.discount = discount ? { kind: discount.kind, value: F(discount.value) } : null;
+    this.store.saveDraft(vendor, draft);
+    if (!discount) {
+      return reply("discount", `Discount removed. Total ₹${fmtMoney(draft.payable)}.`,
+        `తగ్గింపు తీసేశాను. మొత్తం ${fmtMoney(draft.payable)} రూపాయలు.`, lang);
+    }
+    const label = discount.kind === "percent" ? `${fmtQty(F(discount.value))}%` : `₹${fmtMoney(F(discount.value))}`;
+    const pct = discount.kind === "percent";
+    return reply("discount", `Discount ${label}${pct ? ` (₹${fmtMoney(draft.discountAmount)})` : ""}. Total ₹${fmtMoney(draft.payable)}.`,
+      `${label} తగ్గింపు${pct ? ` (${fmtMoney(draft.discountAmount)} రూపాయలు)` : ""}. మొత్తం ${fmtMoney(draft.payable)} రూపాయలు.`, lang);
+  }
+
+  _priceQuery(vendor, item, lang) {
+    const onBill = this.store.loadDraft(vendor).find(item);
+    const p = onBill ? { rate: onBill.rate } : this.store.getPrice(vendor, item);
+    if (!p) return reply("price_query", `No price saved for ${enName(item)} yet.`, `${teName(item)} ధర ఇంకా లేదు.`, lang, { ok: false });
+    return reply("price_query", `${enName(item)}: ${p.rate.label()}.`, `${teName(item)} ${teRate(p.rate)}.`, lang);
+  }
+
+  _removeLast(vendor, lang) {
+    const draft = this.store.loadDraft(vendor);
+    const last = draft.lines[draft.lines.length - 1];
+    if (!last) return reply("remove", "The bill is empty.", "బిల్లు ఖాళీ.", lang, { ok: false });
+    return this._remove(vendor, [last.item], lang);
+  }
+
   _dispatch(cmd, vendor) {
     const lang = cmd.lang;
+    if (cmd.intent === "undo") return this._undo(vendor, lang);
+    if (cmd.intent === "discount") return this._discount(vendor, cmd.discount, lang);
+    if (cmd.intent === "price_query") return this._priceQuery(vendor, cmd.item, lang);
+    if (cmd.intent === "remove_last") return this._removeLast(vendor, lang);
     if (cmd.intent === "cancel") {
       this.store.setSession(vendor, {});
       const had = this.store.cancelDraft(vendor);
@@ -226,7 +289,24 @@ export class Assistant {
       if (existing) {
         let verbEn;
         let verbTe;
-        if ((pl.add ?? cmd.addMore) && convertible(unit, existing.unit)) {
+        // Naming an item that is on the bill ADDS to it ("tomato 1 kilo" again = one
+        // more kilo); "change/cheyyi/only" sets it; "less/taggincu" reduces it. The
+        // language model can say which per line (pl.change).
+        let mode = pl.change || (cmd.correction ? "set" : cmd.reduce ? "reduce" : "add");
+        if (mode !== "set" && !convertible(unit, existing.unit)) mode = "set";
+        if (mode === "reduce") {
+          const [, cutBase] = toBase(qty, unit);
+          const [, one] = toBase(F(1), existing.unit);
+          const left = existing.qty.sub(cutBase.div(one));
+          if (left.lte(0)) {
+            draft.lines = draft.lines.filter((l) => l !== existing);
+            en.push(`Removed ${item.english}.`);
+            te.push(`${item.telugu} తీసేశాను.`);
+            continue;
+          }
+          existing.qty = left;
+          verbEn = "Reduced"; verbTe = "తగ్గించాను";
+        } else if (mode === "add") {
           const [, addBase] = toBase(qty, unit);
           const [, one] = toBase(F(1), existing.unit);
           existing.qty = existing.qty.add(addBase.div(one));

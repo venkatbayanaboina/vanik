@@ -36,13 +36,19 @@ Output ONLY one JSON object, no other text:
 Actions (use only these):
 {"op":"set_item","item":"<catalog key or null>","name":"<product name as said, if not in catalog>","qty":"<number>"|null,
  "unit":"kg|g|l|ml|piece|dozen|bunch|packet"|null,"rate":"<price>"|null,"rate_qty":"<number>"|null,"rate_unit":"<unit>"|null,
- "total_price":"<price for this whole quantity>"|null,"add":true|false}
-   - add=true only when they say MORE of something already on the bill ("inka", "another", "plus").
-   - Saying an item that is already on the bill again REPLACES its quantity (add=false). A corrected
-     number ("not 3, 2 kilos") is the new value; ignore the wrong one.
+ "total_price":"<price for this whole quantity>"|null,"change":"add|set|reduce"}
+   - For an item ALREADY on the bill: "add" = give more ("inka/inko/maro/another/plus", or simply naming it
+     again with a quantity: "tomato 1 kilo" when tomato is on the bill means 1 kilo MORE);
+     "set" = the quantity becomes this ("make it 3", "3 kilo cheyyi", "kaadu 2 kilo", "only 2", "not 3, 2 kilos");
+     "reduce" = take away ("1 kilo less", "taggincu", "thakkuva"). For a new item use "add".
+   - "inko kilo"/"ఇంకో కిలో"/"another one" without a number means quantity 1.
    - "kilo 40" / "40 per kilo" -> rate 40, rate_qty 1, rate_unit kg. "3 for 20" -> rate 20, rate_qty 3.
    - "100 rupees worth" / "total 80" -> total_price. Only a price with no quantity -> qty null (sets the price).
 {"op":"remove_item","item":"<key>"}            remove one product from the bill
+{"op":"remove_last"}                           remove the last line added
+{"op":"discount","kind":"amount|percent","value":"<number>"|null}   discount on the whole bill; value null removes it
+{"op":"undo"}                                  undo the last change ("venakki", "undo", "ముందులా")
+{"op":"price_query","item":"<key>"}            "tomato rate entha?": tell the price
 {"op":"clear_bill"}                            cancel / clear the whole bill
 {"op":"save_bill","customer":"<name>"|null,"payments":[{"mode":"cash|upi|credit","amount":"<number>"}],"rest":"cash|upi|credit"|null}
    - payments = parts said WITH an amount. rest = how the remaining (or whole) amount is paid.
@@ -61,13 +67,18 @@ Write customer names as spoken (Telugu script stays Telugu). If nothing billing-
 const EXAMPLES = [
   ["టమాట రెండు కిలోలు కిలో నలభై, onion one kg 35",
     { lang: "te", actions: [
-      { op: "set_item", item: "tomato", qty: "2", unit: "kg", rate: "40", rate_qty: "1", rate_unit: "kg", total_price: null, add: false },
-      { op: "set_item", item: "onion", qty: "1", unit: "kg", rate: "35", rate_qty: "1", rate_unit: "kg", total_price: null, add: false }] }],
+      { op: "set_item", item: "tomato", qty: "2", unit: "kg", rate: "40", rate_qty: "1", rate_unit: "kg", total_price: null, change: "add" },
+      { op: "set_item", item: "onion", qty: "1", unit: "kg", rate: "35", rate_qty: "1", rate_unit: "kg", total_price: null, change: "add" }] }],
   ["Ramesh ki rasko, phonepe lo 200 vesadu migatadi appu",
     { lang: "te", actions: [{ op: "save_bill", customer: "Ramesh", payments: [{ mode: "upi", amount: "200" }], rest: "credit" }] }],
   ["ఆ ఉల్లిపాయ వద్దు, బియ్యం ఇంకో కిలో వేయి",
     { lang: "te", actions: [{ op: "remove_item", item: "onion" },
-      { op: "set_item", item: "rice", qty: "1", unit: "kg", rate: null, rate_qty: null, rate_unit: null, total_price: null, add: true }] }],
+      { op: "set_item", item: "rice", qty: "1", unit: "kg", rate: null, rate_qty: null, rate_unit: null, total_price: null, change: "add" }] }],
+  ["tomato oka kilo taggincu, sugar 3 kilo cheyyi, 10 rupees discount",
+    { lang: "te", actions: [
+      { op: "set_item", item: "tomato", qty: "1", unit: "kg", rate: null, rate_qty: null, rate_unit: null, total_price: null, change: "reduce" },
+      { op: "set_item", item: "sugar", qty: "3", unit: "kg", rate: null, rate_qty: null, rate_unit: null, total_price: null, change: "set" },
+      { op: "discount", kind: "amount", value: "10" }] }],
 ];
 
 function catalogText() {
@@ -198,7 +209,8 @@ export function toCommands(json, text) {
       order ||= base("order");
       order.lines.push({
         item: key, qty, unit, price: total ?? rate, priceUnit: total ? null : rateUnit,
-        pricePerQty: total ? F(1) : (rateQty || F(1)), priceIsTotal: Boolean(total), bares: [], add: Boolean(a.add),
+        pricePerQty: total ? F(1) : (rateQty || F(1)), priceIsTotal: Boolean(total), bares: [],
+        change: ["add", "set", "reduce"].includes(a.change) ? a.change : (a.add ? "add" : undefined),
       });
       continue;
     }
@@ -206,6 +218,17 @@ export function toCommands(json, text) {
     if (a.op === "remove_item") {
       if (!ITEMS_BY_KEY[a.item]) return null;
       commands.push(base("remove", { removed: [a.item] }));
+    } else if (a.op === "remove_last") {
+      commands.push(base("remove_last"));
+    } else if (a.op === "undo") {
+      commands.push(base("undo"));
+    } else if (a.op === "discount") {
+      const value = num(a.value);
+      if (value === undefined || (value && !ok(value))) return null;
+      commands.push(base("discount", { discount: value ? { kind: a.kind === "percent" ? "percent" : "amount", value: value.toString() } : null }));
+    } else if (a.op === "price_query") {
+      if (!ITEMS_BY_KEY[a.item]) return null;
+      commands.push(base("price_query", { item: a.item }));
     } else if (a.op === "clear_bill") {
       commands.push(base("cancel"));
     } else if (a.op === "save_bill") {

@@ -204,7 +204,9 @@ async function understand(text) {
   const key = llm.key ?? sarvamKey();
   const smart = store.settings(VENDOR).smart !== false;
   const online = typeof navigator === "undefined" || navigator.onLine !== false;
-  if (text.trim() && key && smart && online && !llm.off) {
+  // why the model was not used (shown on screen, so a missing key or a failing call is visible)
+  let why = !key ? "no_key" : !smart ? "smart_off" : !online ? "offline" : llm.off ? `key_rejected` : null;
+  if (text.trim() && !why) {
     try {
       const draft = store.loadDraft(VENDOR);
       const context = { bill: draft.lines.length ? serializeBill(draft) : null, pending: pendingQuestion(),
@@ -214,13 +216,15 @@ async function understand(text) {
       if (understood && resolveNewItems(understood)) {
         llm.history = [...llm.history, [text, JSON.stringify(json)]].slice(-2);
         const results = understood.commands.map((cmd) => assistant.run(cmd, text, VENDOR, "llm"));
-        return asDict(combine(results));
+        return { ...asDict(combine(results)), engine: "ai" };
       }
+      why = "unchecked"; // the model's numbers did not match what was said: rules instead
     } catch (e) {
       if (e.code === "fatal") llm.off = true; // bad key / no credits: rules until the key changes
+      why = e.code === "fatal" ? "key_rejected" : e.code === "network" ? "network" : `error: ${e.message}`;
     }
   }
-  return asDict(assistant.handle(text, VENDOR));
+  return { ...asDict(assistant.handle(text, VENDOR)), engine: "rules", engine_why: why };
 }
 export const resetUnderstanding = () => { llm.off = false; llm.history = []; };
 

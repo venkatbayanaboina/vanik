@@ -81,6 +81,7 @@ def test_llm_is_used_only_when_rules_fail():
     assert bot.handle("tomato 2 kilo 40").source == "rules"
     # no vegetable the rules know ("the red ones"): the model fills it in, and its
     # numbers are checked against the transcript
+    bot.handle("cancel")  # a fresh bill: naming tomato again would add to it
     reply = bot.handle("2 kg of the red ones at 40")
     assert reply.source == "llm"
     assert reply.bill["lines"][0]["amount"] == "80"
