@@ -6,7 +6,7 @@
 `tests/data/commands.yaml` against a fresh notebook and writes `eval/report.md`.
 Each case is a sentence a vendor might say, with the bill worked out by hand.
 
-**Result on 29 Nov 2026: 81/81 cases pass; 68 bills had every line amount and
+**Result on 29 Nov 2026: 84/84 cases pass; 71 bills had every line amount and
 total verified to the paisa.**
 
 | Category | Cases | What's covered |
@@ -16,8 +16,8 @@ total verified to the paisa.**
 | decimal | 11 | 1.5, 1.25, ½, ¼, ¾, "1 1/2", rounding to the rupee, "80 rupees total" |
 | multi_item | 3 | Three-item orders, including the plan's examples |
 | telugu_roman | 11 | rendu, nalabhai, muppai aidu, ara, pavu, mukkal, okatinnara, mottham |
-| telugu_script | 7 | టమాట రెండు కిలోలు కిలోకి 40 … |
-| code_mixed | 3 | "టమాట 2 kg, kilo 40" |
+| telugu_script | 8 | టమాట రెండు కిలోలు కిలోకి 40 …, digits as recognition returns them |
+| code_mixed | 5 | "టమాట 2 kg, kilo 40"; English words as Telugu-mode recognition writes them ("ఆనియన్ 2 కేజీస్") |
 | counted | 6 | Bunches, pieces, dozens |
 | correction | 9 | Change quantity or rate, remove, add more, kg to grams |
 | price_memory | 7 | Remembered rates, asking for a missing rate |
@@ -46,10 +46,17 @@ parser and these cases, so they share assumptions. Two checks guard against that
 | Metric | Target | Status |
 |---|---|---|
 | Calculation accuracy on understood input | 100% | Met on transcripts (by design: Decimal engine) |
-| Bill total correctness on the deterministic set | 100% | Met: 68/68 |
+| Bill total correctness on the deterministic set | 100% | Met: 71/71 |
 | End-to-end task success on clear speech | ≥ 90% | **Not measured**: needs recordings |
 | Correction success | ≥ 95% | 9/9 on transcripts; speech not measured |
 | Time saved vs manual billing | Measurable improvement | **Not measured**: time it at the stall |
+
+## Speech: how to measure it
+
+`python -m mandimate.voice_eval loopback` (with `SARVAM_API_KEY`) speaks the Telugu
+cases with Sarvam's voice and runs them back through recognition, clean and with two
+levels of mixed-in noise, then checks the bills. It has **not been run yet** (no key
+while building). It's synthetic, so an upper bound; real recordings come next:
 
 ## Next: speech in real conditions
 

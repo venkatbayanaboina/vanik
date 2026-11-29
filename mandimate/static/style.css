@@ -165,3 +165,11 @@ td.actions { white-space: nowrap; width: 1%; }
 .prices li {
   display: flex; justify-content: space-between; padding: 12px 4px; border-bottom: 1px solid var(--line);
 }
+
+.engine-row { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.engine { font-size: .78rem; color: var(--muted); }
+.voice-toggle {
+  font-size: .8rem; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  border-radius: 999px; padding: 4px 10px; min-height: 32px; cursor: pointer;
+}
+.voice-toggle[aria-pressed="false"] { opacity: .55; text-decoration: line-through; }

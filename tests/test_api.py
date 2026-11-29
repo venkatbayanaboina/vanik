@@ -11,7 +11,7 @@ NOW = datetime(2026, 11, 29, 10, 0, tzinfo=IST)
 
 def client() -> TestClient:
     store = Store(":memory:", clock=lambda: NOW)
-    return TestClient(create_app(store, Assistant(store), transcriber=None))
+    return TestClient(create_app(store, Assistant(store)))
 
 
 def say(c: TestClient, text: str, vendor: str = "demo") -> dict:
@@ -72,3 +72,13 @@ def test_web_app_is_served():
     assert "MandiMate" in c.get("/").text
     assert c.get("/static/app.js").status_code == 200
     assert c.get("/api/health").json()["ok"] is True
+
+
+def test_multi_item_orders_are_read_aloud_briefly():
+    c = client()
+    r = say(c, "tomato 2 kilo 40, onion 1 kilo 35, potato half kilo 30")
+    assert r["speak"]["te"] == "మొత్తం 130 రూపాయలు."
+    assert r["speak"]["en"] == "Total ₹130."
+    assert "టమాట" in r["reply"]["te"]  # the screen still shows every line
+    r = say(c, "tomato okatinnara kilo cheyyi")
+    assert r["speak"]["te"].startswith("టమాట")  # a single change is read out with the total

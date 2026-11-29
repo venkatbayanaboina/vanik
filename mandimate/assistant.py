@@ -54,6 +54,9 @@ class Reply:
     query: dict[str, Any] | None = None
     awaiting_rate: list[dict[str, str]] = field(default_factory=list)
     saved_bill_id: int | None = None
+    # what is read aloud: short at a busy stall; the screen shows everything
+    short_en: str | None = None
+    short_te: str | None = None
 
     @property
     def text(self) -> str:
@@ -66,7 +69,7 @@ class Reply:
             "lang": self.lang,
             "source": self.source,
             "reply": {"en": self.en, "te": self.te},
-            "speak": self.text,
+            "speak": {"en": self.short_en or self.en, "te": self.short_te or self.te},
             "bill": self.bill,
             "notes": self.notes,
             "query": self.query,
@@ -403,12 +406,21 @@ class Assistant:
             en.append(f"Total ₹{fmt_money(draft.payable)}.")
             te.append(f"మొత్తం {fmt_money(draft.payable)} రూపాయలు.")
         ok = bool(en) or not notes
+        # Read aloud: one change + total, or just the total (and any question) for a
+        # multi-item order the vendor can see on screen.
+        detail = len(en) - (1 if draft.lines else 0) - (1 if awaiting else 0)
+        short_en = short_te = None
+        if detail > 1:
+            tail = (1 if draft.lines else 0) + (1 if awaiting else 0)
+            short_en, short_te = " ".join(en[-tail:]), " ".join(te[-tail:])
         return Reply(
             intent,
             " ".join(en) or "Nothing changed.",
             " ".join(te) or "ఏమీ మారలేదు.",
             lang,
             ok=ok,
+            short_en=short_en,
+            short_te=short_te,
             bill=serialize_bill(draft) if draft.lines else None,
             notes=notes + draft.warnings(),
         )

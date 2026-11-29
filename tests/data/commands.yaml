@@ -480,3 +480,19 @@
   setup: [tomato 2]
   say: tomato 40
   expect: {intent: price_only, lines: [[tomato, "2", kg, "80"]], payable: "80", awaiting: []}
+
+# How Telugu-mode speech recognition writes English words: in Telugu script
+- id: stt-loanwords-1
+  category: code_mixed
+  say: ఆనియన్ 2 కేజీస్ 30 రూపీస్ పర్ కిలో
+  expect: {intent: order, lines: [[onion, "2", kg, "60"]], payable: "60"}
+
+- id: stt-loanwords-2
+  category: code_mixed
+  say: పొటాటో హాఫ్ కిలో 28
+  expect: {intent: order, lines: [[potato, "0.5", kg, "14"]], payable: "14"}
+
+- id: stt-digits-te
+  category: telugu_script
+  say: టమాట 1.5 కిలో, కిలో 40
+  expect: {intent: order, lines: [[tomato, "1.5", kg, "60"]], payable: "60"}

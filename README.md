@@ -40,9 +40,22 @@ uv sync
 uv run uvicorn mandimate.api:create_app --factory --reload
 ```
 
-Open http://localhost:8000. In **Chrome**, the mic button uses the browser's own speech
-recognition in Telugu (`te-IN`), with no keys needed. Other browsers can use the text box,
-the example chips, or server-side speech-to-text (below).
+Open http://localhost:8000.
+
+**Voice:** with a Sarvam AI key the app uses Sarvam's Indian-language speech recognition
+and a natural Telugu voice. Without one it falls back to the browser's own recognition
+(Chrome, `te-IN`) and voice. Why this choice, and how to test it: [docs/voice.md](docs/voice.md).
+
+```bash
+SARVAM_API_KEY=your-key uv run uvicorn mandimate.api:create_app --factory --reload
+```
+
+```bash
+SARVAM_API_KEY=your-key uv run python -m mandimate.voice_eval loopback
+```
+
+The second command is a ~₹3 end-to-end check: Telugu speech, clean and with background
+noise, through recognition to verified bills.
 
 For a phone demo: Chrome only allows the microphone on `https://` or `localhost`, so run
 uvicorn and open it through a tunnel, for example
@@ -54,7 +67,8 @@ Optional settings (environment variables):
 |---|---|
 | `MANDIMATE_DB` | SQLite file (default `mandimate.db`) |
 | `MANDIMATE_LLM_BASE_URL`, `MANDIMATE_LLM_API_KEY`, `MANDIMATE_LLM_MODEL` | LLM fallback via any OpenAI-compatible endpoint with tool calling |
-| `MANDIMATE_STT_BASE_URL`, `MANDIMATE_STT_API_KEY`, `MANDIMATE_STT_MODEL`, `MANDIMATE_STT_LANGUAGE` | Server speech-to-text via an OpenAI-compatible `/audio/transcriptions` endpoint (language default `te`) |
+| `SARVAM_API_KEY` | Sarvam speech-to-text and Telugu voice (recommended; see [docs/voice.md](docs/voice.md) for the model and voice settings) |
+| `MANDIMATE_STT_BASE_URL`, `MANDIMATE_STT_API_KEY`, `MANDIMATE_STT_MODEL`, `MANDIMATE_STT_LANGUAGE` | Alternative speech-to-text via any OpenAI-compatible `/audio/transcriptions` endpoint, used only without a Sarvam key |
 
 ## Test and evaluate
 
@@ -66,7 +80,7 @@ uv run pytest
 uv run python -m mandimate.evaluation
 ```
 
-The evaluation runs 81 hand-checked billing commands (English, romanised Telugu, Telugu
+The evaluation runs 84 hand-checked billing commands (English, romanised Telugu, Telugu
 script, code-mixed; grams, fractions, bunches, dozens; corrections, price memory,
 queries, failure cases) plus a held-out set never used to tune the parser, and writes
 `eval/report.md`. [docs/evaluation.md](docs/evaluation.md) has the current results and
@@ -75,13 +89,14 @@ what they do and don't prove.
 ## How it works
 
 ```
-speech ──► browser (te-IN) or server STT ──► transcript
+speech ──► push-to-talk clip ──► Sarvam saaras:v4 (te-IN, keyterms) ──► transcript
+           (fallback: browser te-IN recognition; typing always works)
 transcript ──► parser.py (rules) ──► Command{intent, lines[item, qty, unit, rate]}
                  └─ not understood? ──► llm.py (tool call; numbers must be in the transcript)
 Command ──► assistant.py (draft bill, corrections, price memory, questions)
         ──► billing.py (Decimal amounts, totals, round-off, sanity warnings)
         ──► store.py (SQLite: draft, confirmed bills, prices, utterance log)
-reply ──► on screen + spoken back (browser speech synthesis, te-IN or en-IN)
+reply ──► full detail on screen; total read aloud by Sarvam's Telugu voice (fallback: browser voice)
 ```
 
 | File | Role |
@@ -90,6 +105,8 @@ reply ──► on screen + spoken back (browser speech synthesis, te-IN or en-I
 | `mandimate/vocab.py` | Vegetables, numbers, units and intent words: Telugu, English, common Hindi |
 | `mandimate/parser.py` | Transcript to `Command` (rules) |
 | `mandimate/llm.py` | Optional LLM extractor with the grounding check |
+| `mandimate/speech.py` | Sarvam speech-to-text and text-to-speech |
+| `mandimate/voice_eval.py` | Speech-to-bill evaluation: synthetic loopback with noise, or real recordings |
 | `mandimate/assistant.py` | The dialogue and the sales notebook |
 | `mandimate/store.py` | SQLite; "today" is the calendar day in India |
 | `mandimate/api.py` | FastAPI endpoints and the web app |
@@ -115,9 +132,10 @@ Each line also has edit and delete buttons for when speaking isn't practical.
 - **The Telugu vocabulary is a first pass.** Spellings in `vocab.py` and the reply
   sentences need checking with native speakers and real vendors
   ([docs/vendor-interviews.md](docs/vendor-interviews.md)).
-- **Speech recognition is not measured yet.** All results so far are on transcripts.
-  How browser or Whisper-style recognition copes with Telugu market speech and noise is
-  unknown until recorded and tested ([docs/evaluation.md](docs/evaluation.md)).
+- **Speech recognition is not measured yet.** The Sarvam integration is built from the
+  API reference and tested against a fake server and a simulated microphone, but not yet
+  against the live service (no key while building). Run the loopback check, then record
+  real vendors ([docs/voice.md](docs/voice.md)).
 - **"Tomato half kilo 40" means ₹40 per kilo** (₹20), not ₹40 for the half kilo. Say
   "total"/"mottham" for a line price. Whether vendors agree is a question for the
   interviews.

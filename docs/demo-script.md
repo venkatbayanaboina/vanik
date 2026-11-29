@@ -13,11 +13,15 @@ calculation, a correction, saving, and getting the day's sales back.
 
 ## Before you start
 
-1. Chrome on an Android phone (best Telugu speech recognition), opened through an
-   HTTPS tunnel so the microphone is allowed. Practise in the actual room: noise matters.
-2. Start with an empty database (`MANDIMATE_DB=demo.db`, delete the file first).
-3. Telugu selected in the app. Phone volume up so the spoken reply is heard.
-4. Backup: if speech fails, tap the example chips. They send the same text.
+1. Start the server with `SARVAM_API_KEY` set and check the app shows
+   "వినికిడి: sarvam · వాయిస్: sarvam" under the mic. Run
+   `uv run python -m mandimate.voice_eval loopback` the day before.
+2. A phone opened through an HTTPS tunnel so the microphone is allowed (Chrome on
+   Android is the best fallback if Sarvam is unreachable). Practise in the actual room:
+   noise matters. Hold the phone 15 to 20 cm from your mouth.
+3. Start with an empty database (`MANDIMATE_DB=demo.db`, delete the file first).
+4. Telugu selected in the app. Phone volume up so the spoken reply is heard.
+5. Backup: if speech fails, tap the example chips. They send the same text.
 
 ## Script
 
@@ -41,6 +45,9 @@ Optional, if time allows:
   always ₹110."
 - "If the AI hears a number the vendor didn't say, we throw its answer away."
 - "It tells the vendor which price it used and asks when it doesn't know one."
-- Show `eval/report.md`: 81 commands, every bill checked to the paisa. Then the honest
+- "Speech is Sarvam's Indian-language model, biased toward vegetable names. If the
+  internet drops, it switches to the phone's own recognition, and typing always works."
+- "It reads out only the total: at a busy stall the vendor looks at the screen."
+- Show `eval/report.md`: 84 commands, every bill checked to the paisa. Then the honest
   part: held-out phrasings it still misses, and that speech recognition in a noisy
   market is the next thing to measure.

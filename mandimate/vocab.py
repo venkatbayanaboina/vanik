@@ -634,3 +634,29 @@ FILLER_WORDS = {
     "today",
     "ivala",
 }
+
+# --- how Telugu-mode speech recognition writes English words ----------------------
+# With language te-IN, English words a vendor uses ("onion", "half", "rupees") can
+# come back in Telugu script. Add spellings seen in real transcripts here.
+
+STT_ITEM_ALIASES: dict[str, tuple[str, ...]] = {
+    "tomato": ("టొమాటోస్", "టమాటాలు"),
+    "onion": ("ఆనియన్", "ఆనియన్స్"),
+    "potato": ("పొటాటో", "పొటాటోస్"),
+    "brinjal": ("బ్రింజాల్",),
+    "ginger": ("జింజర్",),
+    "garlic": ("గార్లిక్",),
+    "lemon": ("లెమన్", "లెమన్స్"),
+    "coriander": ("కొరియాండర్",),
+    "beans": ("బీన్",),
+}
+UNIT_WORDS.update({"గ్రామ్": Unit.G, "గ్రామ్స్": Unit.G, "కిలోస్": Unit.KG, "కేజీస్": Unit.KG})
+RUPEE_WORDS.update({"రూపీస్", "రుపీస్", "రూపీ"})
+PER_WORDS.add("పర్")
+TOTAL_WORDS.add("టోటల్")
+CONFIRM_WORDS.update({"ఓకే", "డన్"})
+CANCEL_WORDS.update({"క్యాన్సిల్", "క్లియర్"})
+SALES_WORDS.update({"సేల్స్", "సేల్", "కలెక్షన్"})
+TODAY_WORDS.add("టుడే")
+HALF_WORDS.add("హాఫ్")
+QUARTER_WORDS.add("క్వార్టర్")

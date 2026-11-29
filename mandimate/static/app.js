@@ -2,7 +2,14 @@
 "use strict";
 
 const $ = (sel) => document.querySelector(sel);
-const state = { lang: localStorage.getItem("mm-lang") || "te", day: "today", listening: false };
+const state = {
+  lang: localStorage.getItem("mm-lang") || "te",
+  day: "today",
+  listening: false,
+  health: {},
+  sttFailed: false,
+  voiceOn: localStorage.getItem("mm-voice") !== "0",
+};
 const VENDOR = "demo";
 
 // ---------------------------------------------------------------- api
@@ -34,14 +41,37 @@ document.querySelectorAll(".lang button").forEach((b) =>
   }));
 
 // ---------------------------------------------------------------- speaking back
-function speak(text, lang) {
-  if (!("speechSynthesis" in window) || !text) return;
+// Server voice (Sarvam Telugu) when configured; the browser's voice otherwise or on failure.
+const player = new Audio();
+async function speak(text, lang) {
+  if (!text || !state.voiceOn) return;
+  if (state.health.server_tts) {
+    try {
+      const resp = await fetch("/api/speak", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text, lang }),
+      });
+      if (!resp.ok) throw new Error((await resp.json()).detail);
+      player.src = URL.createObjectURL(await resp.blob());
+      await player.play();
+      return;
+    } catch (e) {
+      status(`${lang === "te" ? "వాయిస్ సర్వర్ పని చేయలేదు" : "Server voice failed"}: ${e.message}`);
+    }
+  }
+  if (!("speechSynthesis" in window)) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = lang === "te" ? "te-IN" : "en-IN";
   const voice = speechSynthesis.getVoices().find((v) => v.lang === u.lang);
   if (voice) u.voice = voice;
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
+}
+
+function status(text) {
+  const el = $("#engine");
+  if (el) el.textContent = text;
 }
 
 // ---------------------------------------------------------------- rendering
@@ -130,7 +160,7 @@ function handleResult(r) {
   showReply(text, r.ok);
   showNotes(r.notes);
   renderBill(r.intent === "confirm" && r.ok ? null : r.bill);
-  speak(text, state.lang);
+  speak(r.speak ? r.speak[state.lang] : text, state.lang);
   if (r.intent === "query") {
     selectTab("notebook");
     state.day = r.query && r.query.day !== todayIso() ? "yesterday" : "today";
@@ -170,56 +200,115 @@ $("#typed").addEventListener("submit", (e) => {
 document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => send(c.textContent)));
 
 // ---------------------------------------------------------------- voice
+// Server speech-to-text (Sarvam) records a clip and stops on silence. Without it,
+// or after it fails, the browser's own recognition (Chrome te-IN) is used.
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognizer = null;
 let recorder = null;
+let stopTimer = null;
+
+function useServerStt() {
+  return Boolean(state.health.server_stt) && !state.sttFailed && "MediaRecorder" in window;
+}
 
 async function startListening() {
-  if (Recognition) {
-    recognizer = new Recognition();
-    recognizer.lang = state.lang === "te" ? "te-IN" : "en-IN";
-    recognizer.interimResults = true;
-    recognizer.maxAlternatives = 1;
-    let finalText = "";
-    recognizer.onresult = (ev) => {
-      let interim = "";
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        const t = ev.results[i][0].transcript;
-        if (ev.results[i].isFinal) finalText += t + " "; else interim += t;
-      }
-      $("#heard").textContent = finalText + interim;
-    };
-    recognizer.onerror = (ev) => showReply(`Mic: ${ev.error}`, false);
-    recognizer.onend = () => { setListening(false); if (finalText.trim()) send(finalText); };
-    recognizer.start();
-    setListening(true);
+  if (useServerStt()) return startRecording();
+  if (Recognition) return startBrowserRecognition();
+  showReply(state.lang === "te" ? "ఈ బ్రౌజర్‌లో మైక్ పని చేయదు. టైప్ చేయండి." :
+    "Speech is not available in this browser. Please type.", false);
+}
+
+function startBrowserRecognition() {
+  recognizer = new Recognition();
+  recognizer.lang = state.lang === "te" ? "te-IN" : "en-IN";
+  recognizer.interimResults = true;
+  recognizer.maxAlternatives = 1;
+  let finalText = "";
+  recognizer.onresult = (ev) => {
+    let interim = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const t = ev.results[i][0].transcript;
+      if (ev.results[i].isFinal) finalText += t + " "; else interim += t;
+    }
+    $("#heard").textContent = finalText + interim;
+  };
+  recognizer.onerror = (ev) => showReply(`Mic: ${ev.error}`, false);
+  recognizer.onend = () => { setListening(false); if (finalText.trim()) send(finalText); };
+  recognizer.start();
+  status(state.lang === "te" ? "బ్రౌజర్ వినికిడి" : "Browser speech recognition");
+  setListening(true);
+}
+
+async function startRecording() {
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+  } catch (e) {
+    showReply(state.lang === "te" ? "మైక్ అనుమతి లేదు. టైప్ చేయండి." : "Microphone blocked. Please type.", false);
     return;
   }
-  // no browser recognition: record and let the server transcribe (if configured)
+  const chunks = [];
+  recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.onstop = async () => {
+    stream.getTracks().forEach((t) => t.stop());
+    clearTimeout(stopTimer);
+    setListening(false);
+    const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+    if (blob.size < 1000) return; // a tap with no speech
+    await uploadClip(blob);
+  };
+  recorder.start();
+  setListening(true);
+  stopTimer = setTimeout(stopListening, 25000); // the REST API takes clips under 30 s
+  stopOnSilence(stream);
+}
+
+// Stop ~1.2 s after the vendor stops talking, once they have said something.
+function stopOnSilence(stream) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const analyser = ctx.createAnalyser();
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  const buf = new Uint8Array(analyser.fftSize);
+  let spoke = false;
+  let quietSince = performance.now();
+  const tick = () => {
+    if (!state.listening) { ctx.close(); return; }
+    analyser.getByteTimeDomainData(buf);
+    let peak = 0;
+    for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+    const now = performance.now();
+    if (peak > 18) { spoke = true; quietSince = now; }
+    if (spoke && now - quietSince > 1200) { stopListening(); ctx.close(); return; }
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+async function uploadClip(blob) {
+  $("#heard").textContent = state.lang === "te" ? "వింటున్నాను…" : "Listening…";
+  const form = new FormData();
+  form.append("audio", blob, "speech.webm");
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const chunks = [];
-    recorder = new MediaRecorder(stream);
-    recorder.ondataavailable = (e) => chunks.push(e.data);
-    recorder.onstop = async () => {
-      stream.getTracks().forEach((t) => t.stop());
-      const form = new FormData();
-      form.append("audio", new Blob(chunks, { type: recorder.mimeType }), "speech.webm");
-      const resp = await fetch("/api/transcribe", { method: "POST", body: form, headers: { "x-vendor-id": VENDOR } });
-      const body = await resp.json();
-      if (!resp.ok) { showReply(body.detail, false); return; }
-      $("#heard").textContent = `“${body.transcript}”`;
-      if (body.result) handleResult(body.result);
-    };
-    recorder.start();
-    setListening(true);
+    const resp = await fetch("/api/transcribe", { method: "POST", body: form, headers: { "x-vendor-id": VENDOR } });
+    const body = await resp.json();
+    if (!resp.ok) throw new Error(body.detail || resp.statusText);
+    $("#heard").textContent = body.transcript ? `“${body.transcript}”` : "";
+    status(`${body.provider} · ${body.stt_ms} ms`);
+    if (body.result) handleResult(body.result);
+    else showReply(state.lang === "te" ? "ఏమీ వినిపించలేదు. మళ్ళీ చెప్పండి." : "I heard nothing. Please say it again.", false);
   } catch (e) {
-    showReply(state.lang === "te" ? "మైక్ అందుబాటులో లేదు. టైప్ చేయండి." : "Microphone unavailable. Please type.", false);
+    // keep the stall working: fall back to the browser for the rest of the session
+    state.sttFailed = true;
+    showReply(`${e.message} ${state.lang === "te" ? "బ్రౌజర్ వినికిడికి మారాను; మళ్ళీ నొక్కండి." :
+      "Switched to browser speech recognition; tap the mic again."}`, false);
   }
 }
 
 function stopListening() {
-  if (recognizer) recognizer.stop();
+  if (recognizer) { recognizer.stop(); recognizer = null; }
   if (recorder && recorder.state !== "inactive") recorder.stop();
   setListening(false);
 }
@@ -232,6 +321,21 @@ function setListening(on) {
 }
 
 $("#mic").addEventListener("click", () => (state.listening ? stopListening() : startListening()));
+
+$("#voice-toggle").addEventListener("click", () => {
+  state.voiceOn = !state.voiceOn;
+  localStorage.setItem("mm-voice", state.voiceOn ? "1" : "0");
+  $("#voice-toggle").setAttribute("aria-pressed", String(state.voiceOn));
+  if (!state.voiceOn) { player.pause(); if ("speechSynthesis" in window) speechSynthesis.cancel(); }
+});
+
+async function loadHealth() {
+  try {
+    state.health = await api("/api/health");
+  } catch (e) { state.health = {}; }
+  const sttName = state.health.server_stt ? `${state.health.server_stt}` : (Recognition ? "browser" : "none");
+  status(`${state.lang === "te" ? "వినికిడి" : "Speech"}: ${sttName} · ${state.lang === "te" ? "వాయిస్" : "Voice"}: ${state.health.server_tts || "browser"}`);
+}
 
 // ---------------------------------------------------------------- tabs
 function selectTab(name) {
@@ -301,4 +405,6 @@ async function loadPrices() {
 }
 
 applyLang();
+$("#voice-toggle").setAttribute("aria-pressed", String(state.voiceOn));
+loadHealth();
 refreshBill();

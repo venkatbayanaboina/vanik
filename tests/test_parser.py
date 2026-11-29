@@ -39,7 +39,8 @@ def test_spoken_numbers(text, value):
 
 def test_suffixes_are_split_from_known_words():
     assert tokenize("kiloki") == ["kilo", "ki"]
-    assert tokenize("టమాటాలు") == ["టమాటా"]
+    assert tokenize("కిలోలకి") == ["కిలో", "ki"]
+    assert tokenize("బీరకాయలను") == ["బీరకాయలను"]  # unknown stays whole
 
 
 def test_language_detection():

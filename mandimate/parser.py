@@ -63,7 +63,7 @@ class Command:
 
 _ITEM_ALIASES: dict[str, str] = {}
 for _item in vocab.ITEMS:
-    for _alias in _item.aliases:
+    for _alias in _item.aliases + vocab.STT_ITEM_ALIASES.get(_item.key, ()):
         _ITEM_ALIASES[_alias.lower()] = _item.key
 
 _PHRASES: set[str] = {a for a in _ITEM_ALIASES if " " in a} | {

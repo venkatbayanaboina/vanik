@@ -17,8 +17,11 @@ docs/evaluation.md asks you to measure; nothing here assumes one is good.
 from __future__ import annotations
 
 import os
+import time
 
 import httpx
+
+from mandimate.speech import SpeechError, Transcript
 
 
 class Transcriber:
@@ -45,12 +48,27 @@ class Transcriber:
             return None
         return cls(url, key, model, os.environ.get("MANDIMATE_STT_LANGUAGE", "te"))
 
-    def transcribe(self, audio: bytes, filename: str, content_type: str) -> str:
-        resp = self.client.post(
-            f"{self.base_url}/audio/transcriptions",
-            headers={"Authorization": f"Bearer {self.api_key}"},
-            data={"model": self.model, "language": self.language},
-            files={"file": (filename, audio, content_type)},
+    name = "openai-compatible"
+
+    def transcribe(
+        self, audio: bytes, filename: str, content_type: str, language: str | None = None
+    ) -> Transcript:
+        started = time.monotonic()
+        try:
+            resp = self.client.post(
+                f"{self.base_url}/audio/transcriptions",
+                headers={"Authorization": f"Bearer {self.api_key}"},
+                data={"model": self.model, "language": (language or self.language)[:2]},
+                files={"file": (filename, audio, content_type)},
+            )
+            resp.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise SpeechError(
+                f"stt: {exc}", "The speech service had a problem. Please type."
+            ) from exc
+        return Transcript(
+            str(resp.json().get("text", "")).strip(),
+            None,
+            self.name,
+            int((time.monotonic() - started) * 1000),
         )
-        resp.raise_for_status()
-        return str(resp.json().get("text", "")).strip()
