@@ -148,12 +148,13 @@ function toast(text, ok = true, ms = 2600) {
 // ---------------------------------------------------------------- bill
 function renderBill(bill) {
   const lines = bill?.lines || [];
+  const waiting = state.awaiting || [];
   const list = $("#lines");
   const keys = new Set(lines.map((l) => l.item));
-  $("#empty").hidden = lines.length > 0;
-  $("#view-bill").classList.toggle("is-empty", lines.length === 0);
+  $("#empty").hidden = lines.length > 0 || waiting.length > 0;
+  $("#view-bill").classList.toggle("is-empty", lines.length === 0 && !waiting.length);
   $("#pay").hidden = lines.length === 0 || state.view !== "bill";
-  list.replaceChildren(...lines.map((line, i) => lineCard(line, i)));
+  list.replaceChildren(...lines.map((line, i) => lineCard(line, i)), ...waiting.map((a, i) => waitingCard(a, i === 0)));
   countTo($("#total"), "bill", bill ? bill.payable : 0);
   const ro = Number(bill?.round_off || 0);
   $("#hero-sub").textContent = !lines.length ? "" : [
@@ -228,7 +229,21 @@ async function removeLine(i, li) {
 
 async function refreshBill() {
   const r = await api("/api/bill");
+  state.awaiting = r.awaiting_rate || [];
   renderBill(r.bill);
+}
+
+/** An item said without a price: it waits on the bill until the price is said or typed. */
+function waitingCard(a, first) {
+  const input = h("input", { type: "text", inputMode: "decimal", placeholder: "₹", "aria-label": T("ధర", "Rate"), enterkeyhint: "done" });
+  const submit = () => { const v = input.value.replace(/[^\d.]/g, ""); if (v) send(v, false); };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+  return h("li", { class: `line waiting ${first ? "asking" : ""}` },
+    h("div", { class: "line-body" },
+      tile(a.item),
+      h("div", { class: "line-main" }, h("div", { class: "line-name" }, nameOf(a)),
+        h("div", { class: "line-meta" }, `${a.qty} ${a.unit} · `, h("b", { class: "need-rate" }, T("ధర ఎంత?", `Rate per ${a.unit}?`)))),
+      first ? h("div", { class: "rate-in" }, input, h("button", { type: "button", class: "btn primary", "aria-label": T("సరే", "OK"), onclick: submit }, "✓")) : null));
 }
 
 // ---------------------------------------------------------------- talking to the engine
@@ -239,7 +254,7 @@ async function send(text, voice = true) {
   state.quiet = 0;
   showHeard(text);
   try {
-    const r = await api("/api/command", { method: "POST", body: JSON.stringify({ text }) });
+    const r = await api("/api/command", { method: "POST", body: JSON.stringify({ text, voice }) });
     handleResult(r);
     showEngine(r);
   } catch (e) {
@@ -260,7 +275,6 @@ const ENGINE_WHY = {
 const warnedWhy = new Set();
 function showEngine(r) {
   if (!r.engine) return;
-  if (r.learnt?.length) toast(T(`కొత్త పేరు నేర్చుకున్నాను: ${r.learnt.join(", ")}`, `Learnt a new name: ${r.learnt.join(", ")}`), true, 3500);
   const why = r.engine_why || "";
   const [te, en] = ENGINE_WHY[why] || [why.replace(/^error: /, ""), why.replace(/^error: /, "")];
   // a label, not a link: it only says who understood the sentence
@@ -291,6 +305,11 @@ function handleResult(r) {
   // reply in the language the shopkeeper spoke (Settings can pin it to the app's)
   const voiceLang = state.settings.reply === "app" ? state.lang : (r.lang === "en" ? "en" : "te");
   const speakText = r.speak ? r.speak[voiceLang] : text;
+  state.awaiting = r.awaiting_rate || [];
+  if (r.learnt?.length) {
+    const said = (r.learnt_items || []).map((l) => `"${l.word}" = ${l.english}`).join(", ") || r.learnt.join(", ");
+    setTimeout(() => toast(T(`కొత్త పేరు గుర్తుపెట్టుకున్నాను: ${said}`, `Remembered a new name: ${said}`), true, 4000), 1800);
+  }
   if (r.intent === "confirm" && r.ok) {
     celebrate(r.bill?.payable, r.saved_bill_id, r.payments, r.customer && nm(r.customer));
     renderBill(null);
@@ -302,17 +321,20 @@ function handleResult(r) {
       || ["query", "cancel", "read_bill", "ask", "unclear", "customer_payment", "undo", "discount", "price_query", "open_customer", "stock", "add_alias",
         "stock_edit", "help", "settle", "next_customer",
         "purchase", "expense", "analysis"].includes(r.intent);
-    if (ask) toast(text, r.ok, r.intent === "ask" ? 6000 : 3200);
+    if (ask) toast(text, r.ok, r.intent === "ask" || state.awaiting.length ? 6000 : 3200);
     else if (r.notes?.length) toast(r.notes[0], true);
   }
   const spoken = speak(speakText, voiceLang);
-  if (state.settings.handsFree && state.lastVoice && r.intent !== "ask" && (state.quiet || 0) < 2) {
-    Promise.resolve(spoken).then(() => setTimeout(() => { if (state.phase === "idle" && !$("#sheet").classList.contains("open")) startListening(); }, 350));
-  }
-  // a question ("whose name?") re-opens the mic once the question has been read out
-  if (r.intent === "ask" && state.lastVoice) {
-    Promise.resolve(spoken).then(() => { if (state.phase === "idle") startListening(); });
-  }
+  // A conversation, not a button per sentence: when the app asked something ("green chilli,
+  // 2 kg: what is the rate?", "whose name?") or didn't follow, the mic opens again as soon as
+  // the question has been read out. At most three times in a row, so it never loops.
+  const question = r.intent === "ask" || state.awaiting.length > 0 || (!r.ok && ["unclear", "unknown"].includes(r.intent));
+  state.followUps = question ? (state.followUps || 0) + 1 : 0;
+  const listenAgain = () => setTimeout(() => {
+    if (state.phase === "idle" && !$("#sheet").classList.contains("open") && !$(".spot")) startListening();
+  }, 300);
+  if (state.lastVoice && question && state.followUps <= 3) Promise.resolve(spoken).then(listenAgain);
+  else if (state.settings.handsFree && state.lastVoice && !question && (state.quiet || 0) < 2) Promise.resolve(spoken).then(listenAgain);
   if (r.intent === "customer_payment" && r.ok) go("khata");
   if (r.query?.kind === "history") {
     state.hist = { period: r.query.period || "all", mode: r.query.mode || "all" };
@@ -459,7 +481,7 @@ $("#open-keys").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------- saving with a name / split
-const APP_VERSION = "1.3.0";
+const APP_VERSION = "1.4.0";
 const MODE_LABEL = (m) => T(...(PAY[m] || [m, m]));
 
 async function confirmWith(body) {
@@ -892,7 +914,11 @@ function openVoicePage() {
       row("మాట్లాడే భాష", "Speech", seg([["te", "తెలుగు+EN", "Telugu+EN"], ["en", "English", "English"], ["auto", "ఆటో", "Auto"]],
         st.speech || "te", (v) => saveSettings({ speech: v }), "Speech language")),
       row("చేతులు లేకుండా", "Hands-free", toggle(Boolean(st.handsFree), (on) => saveSettings({ handsFree: on }), "Hands-free"),
-        "జవాబు తర్వాత మళ్ళీ వింటుంది", "Listens again after each reply")),
+        "జవాబు తర్వాత మళ్ళీ వింటుంది", "Listens again after each reply"),
+      row("కొత్త పేర్లు నేర్చుకో", "Learn new names", toggle(st.learnNames !== false, (on) => saveSettings({ learnNames: on }), "Learn new names"),
+        "AI గుర్తించిన పదం, బిల్లు సేవ్ అయ్యాకే గుర్తుంటుంది", "A word the AI matched is kept only after the bill is saved")),
+    h("div", { class: "set-list", style: "margin-top:14px" },
+      setItem("history", T("వాయిస్ లాగ్", "Voice log"), T("ఏమి వినిపించింది", "What was heard"), openVoiceLog)),
     h("div", { class: "set-h" }, T("జవాబు", "Replies")),
     h("div", { class: "set-group" },
       row("జవాబు వినిపించు", "Speak replies", toggle(state.voiceOn, (on) => { state.voiceOn = on; keep("mm-voice", on ? "1" : "0"); if (!on) stopSpeaking(); }, "Speak replies")),
@@ -932,6 +958,35 @@ function openDataPage() {
     } }, T("అన్ని బిల్లులు Excel/CSV", "All bills to Excel/CSV")),
     h("button", { type: "button", class: "btn danger", onclick: eraseEverything }, T("మొత్తం డేటా తీసేయి", "Erase all data")),
     status);
+}
+
+// What the app heard, who understood it and what it did; and the names it learnt.
+async function openVoiceLog() {
+  const { turns, learnt } = await api("/api/voicelog");
+  const when = (iso) => new Date(iso).toLocaleString(state.lang === "te" ? "te-IN" : "en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  const removeName = async (entry, word) => {
+    await api(`/api/names/${entry.key}`, { method: "DELETE", body: JSON.stringify({ word }) });
+    toast(T(`"${word}" తీసేశాను`, `Removed "${word}"`), true);
+    openVoiceLog();
+  };
+  settingsPage(T("వాయిస్ లాగ్", "Voice log"),
+    h("p", { class: "sub" }, T("మీరు చెప్పింది ఫోన్ ఎలా విన్నదో (మొదటి లైన్), ఎవరు అర్థం చేసుకున్నారో, యాప్ ఏమి చేసిందో. తప్పుగా విన్నదా, తప్పుగా అర్థం చేసుకుందా అని ఇక్కడ తెలుస్తుంది.",
+      "How the phone heard you (first line), who understood it, and what the app did. Shows whether a sentence was misheard or misread.")),
+    h("div", { class: "set-h" }, T("నేర్చుకున్న పేర్లు", "Learnt names")),
+    learnt.length ? h("div", { class: "set-group names-list" }, learnt.map((e) => h("div", { class: "set-row stack" },
+      h("span", {}, T(e.telugu, e.english)),
+      h("div", { class: "chips" }, e.names.map((w) => h("button", { type: "button", class: "chip", "aria-label": T(`${w} తీసేయి`, `Remove ${w}`),
+        onclick: () => removeName(e, w) }, w, " ×"))))))
+      : h("p", { class: "sub" }, T("ఇంకా లేవు", "None yet")),
+    h("div", { class: "set-h" }, T("ఇటీవల విన్నవి", "Recently heard")),
+    turns.length ? h("ol", { class: "vlog" }, turns.map((t) => h("li", { class: t.ok ? "" : "bad" },
+      h("div", { class: "vlog-top" }, h("span", {}, when(t.at)), h("span", { class: `engine ${t.engine || "rules"}` },
+        t.engine === "ai" ? "✦ AI" : T("నియమాలు", "Rules")), t.voice ? h("span", { class: "vlog-src" }, "🎤") : h("span", { class: "vlog-src" }, "⌨")),
+      h("q", {}, t.heard),
+      h("p", {}, state.lang === "te" ? t.te : t.en))))
+      : h("p", { class: "sub" }, T("ఇంకా ఏమీ లేదు", "Nothing yet")),
+    turns.length ? h("button", { type: "button", class: "btn quiet", onclick: async () => { await api("/api/voicelog", { method: "DELETE" }); openVoiceLog(); } },
+      T("లాగ్ తుడిచేయి", "Clear the log")) : null);
 }
 
 function openHelpPage() {

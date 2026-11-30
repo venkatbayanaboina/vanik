@@ -672,6 +672,15 @@ export class Assistant {
       shortEn = en.slice(-tail).join(" ");
       shortTe = te.slice(-tail).join(" ");
     }
+    // a missing price is a question: say the total first and the question last, so it is
+    // the last thing heard before the mic opens for the answer
+    if (awaiting.length) {
+      const ask = awaiting[0];
+      const qtyEn = describeQty(F(ask.qty), ask.unit);
+      const total = draft.lines.length ? [`Total ₹${fmtMoney(draft.payable)}.`, `మొత్తం ${fmtMoney(draft.payable)} రూపాయలు.`] : ["", ""];
+      shortEn = `${total[0]} ${enName(ask.item)}, ${qtyEn}: what is the rate?`.trim();
+      shortTe = `${total[1]} ${teName(ask.item)} ${teQty(F(ask.qty), ask.unit)}, ధర ఎంత?`.trim();
+    }
     return reply(intent, en.join(" ") || "Nothing changed.", te.join(" ") || "ఏమీ మారలేదు.", lang, {
       ok, short_en: shortEn, short_te: shortTe,
       bill: draft.lines.length ? serializeBill(draft) : null,
@@ -816,10 +825,8 @@ export class Assistant {
    * word is already a name, or can't be one.
    */
   learnName(vendor, key, name) {
-    const word = String(name || "").trim();
-    if (!ITEMS_BY_KEY[key] || !word) return false;
-    if (nameProblem(word, key)) return false;
-    if (ITEMS_BY_KEY[key].aliases.some((a) => normalise(a) === normalise(word))) return false;
+    if (!this.canLearn(key, name)) return false;
+    const word = String(name).trim();
     const list = this.store.customItems(vendor).slice();
     const entry = list.find((c) => c.key === key);
     if (entry) entry.aliases = [...(entry.aliases || []), word];
@@ -827,6 +834,14 @@ export class Assistant {
     this.store.setCustomItems(vendor, list);
     setCustomItems(list);
     return true;
+  }
+
+  /** Could this word become a name for the item? (not a billing word, not another item's name, not already known) */
+  canLearn(key, name) {
+    const word = String(name || "").trim();
+    if (!ITEMS_BY_KEY[key] || !word) return false;
+    if (nameProblem(word, key)) return false;
+    return !ITEMS_BY_KEY[key].aliases.some((a) => normalise(a) === normalise(word));
   }
 
   /** Stock counted, cost price, or low-stock level, said for one item. */

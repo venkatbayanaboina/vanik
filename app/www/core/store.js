@@ -64,7 +64,9 @@ export class Store {
   _read(vendor) {
     try {
       const raw = this.storage.getItem(this._key(vendor));
-      return raw ? JSON.parse(raw) : empty();
+      const data = raw ? JSON.parse(raw) : null;
+      // a backup or an older version may lack some parts: start those empty
+      return data && typeof data === "object" ? { ...empty(), ...data } : empty();
     } catch {
       return empty();
     }

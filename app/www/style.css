@@ -723,3 +723,23 @@ b.due { color: var(--amber); } b.settled { color: var(--green); }
 .lock-forgot { max-width: 320px; }
 .row .pill { flex: none; white-space: nowrap; }
 .set-row.stack { flex-direction: column; align-items: stretch; gap: 10px; } .set-row.stack .seg { align-self: flex-start; }
+
+/* ------------------------------------------------------------------ v1.4: waiting for a price, voice log */
+.line.waiting .line-body { border: 1px dashed var(--gold); background: rgba(217, 183, 126, .07); }
+.line.waiting.asking .line-body { animation: askPulse 1.6s var(--ease) 2; }
+@keyframes askPulse { 50% { box-shadow: 0 0 0 5px rgba(217, 183, 126, .22); } }
+.need-rate { color: var(--gold); font-weight: 600; }
+.rate-in { display: flex; gap: 6px; align-items: center; }
+.rate-in input { width: 74px; height: 40px; border-radius: 12px; border: 1px solid var(--hairline); background: var(--surface);
+  padding: 0 10px; font-size: 16px; font-weight: 600; text-align: right; }
+.rate-in input:focus { outline: 0; border-color: var(--gold); }
+.rate-in .btn { height: 40px; min-width: 40px; padding: 0 12px; }
+.names-list .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.names-list .chip { height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--hairline); background: var(--surface-2, var(--surface)); font-size: 14px; }
+.vlog { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.vlog li { background: var(--surface); border: 1px solid var(--hairline); border-radius: 14px; padding: 10px 12px; }
+.vlog li.bad { border-color: rgba(201, 52, 0, .45); }
+.vlog-top { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12.5px; }
+.vlog-top .engine { margin-left: auto; }
+.vlog q { display: block; font-weight: 600; margin: 6px 0 4px; quotes: "“" "”"; }
+.vlog p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.4; }

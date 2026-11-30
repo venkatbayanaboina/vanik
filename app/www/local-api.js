@@ -50,10 +50,24 @@ function editLine(position, body) {
 }
 
 const routes = [
-  ["POST", /^\/api\/command$/, (_, b) => understand(String(b.text || ""))],
+  ["POST", /^\/api\/command$/, async (_, b) => {
+    const text = String(b.text || "");
+    const out = settleLearning(await understand(text));
+    out.awaiting_rate = (out.awaiting_rate || []).map(named);
+    logTurn(text, b.voice !== false, out);
+    return out;
+  }],
+  ["GET", /^\/api\/voicelog$/, () => ({ turns: voiceLog.read().slice().reverse(), learnt: learntNames() })],
+  ["DELETE", /^\/api\/names\/([a-z0-9_]+)$/, (m, b) => {
+    const list = store.customItems(VENDOR).map((c) => (c.key === m[1] ? { ...c, aliases: (c.aliases || []).filter((a) => a !== b.word) } : c));
+    store.setCustomItems(VENDOR, list);
+    setCustomItems(list);
+    return { learnt: learntNames() };
+  }],
+  ["DELETE", /^\/api\/voicelog$/, () => { voiceLog.write([]); return { ok: true }; }],
   ["GET", /^\/api\/bill$/, () => {
     const d = store.loadDraft(VENDOR);
-    return { bill: d.lines.length ? serializeBill(d) : null, awaiting_rate: store.getSession(VENDOR).awaiting_rate || [] };
+    return { bill: d.lines.length ? serializeBill(d) : null, awaiting_rate: (store.getSession(VENDOR).awaiting_rate || []).map(named) };
   }],
   ["PATCH", /^\/api\/bill\/lines\/(\d+)$/, (m, b) => editLine(Number(m[1]), b)],
   ["DELETE", /^\/api\/bill\/lines\/(\d+)$/, (m) => {
@@ -72,9 +86,9 @@ const routes = [
     store.setSession(VENDOR, { ...store.getSession(VENDOR), pending_save: null });
     const r = asDict(assistant.run(cmd, `[button] ${JSON.stringify(b)}`, VENDOR, "button"));
     if (!r.ok) throw new HttpError(409, r.lang === "te" ? r.reply.te : r.reply.en);
-    return r;
+    return settleLearning(r);
   }],
-  ["POST", /^\/api\/bill\/cancel$/, () => asDict(assistant.handle("cancel", VENDOR))],
+  ["POST", /^\/api\/bill\/cancel$/, () => settleLearning(asDict(assistant.handle("cancel", VENDOR)))],
   ["GET", /^\/api\/sales$/, () => salesSummary(store, VENDOR, store.today())],
   ["GET", /^\/api\/sales\/yesterday$/, () => salesSummary(store, VENDOR, addDays(store.today(), -1))],
   ["GET", /^\/api\/prices$/, () => Object.fromEntries(Object.entries(store.prices(VENDOR)).map(([k, p]) =>
@@ -366,10 +380,17 @@ async function understand(text) {
       if (understood && resolveNewItems(understood)) {
         llm.history = [...llm.history, [text, JSON.stringify(json)]].slice(-2);
         const results = understood.commands.map((cmd) => assistant.run(cmd, text, VENDOR, "llm"));
-        // the words the shopkeeper used for an item become its names, so the rules know them offline too
-        const learnt = understood.commands.flatMap((cmd) => (cmd.lines || []).filter((l) => l.said)
-          .map((l) => assistant.learnName(VENDOR, l.item, l.said) && l.said)).filter(Boolean);
-        return { ...asDict(combine(results)), engine: "ai", learnt };
+        // the words the shopkeeper used for an item may become its names (so the rules know them
+        // offline), but only once the bill is saved with that item still on it: see settleLearning
+        if (store.settings(VENDOR).learnNames !== false) {
+          for (const cmd of understood.commands) {
+            for (const l of cmd.lines || []) {
+              if (!l.said || !assistant.canLearn(l.item, l.said)) continue;
+              learning.pending = [...learning.pending.filter((p) => normalise(p.word) !== normalise(l.said)), { key: l.item, word: l.said }];
+            }
+          }
+        }
+        return { ...asDict(combine(results)), engine: "ai", learnt: [] };
       }
       why = "unchecked"; // the model's numbers did not match what was said: rules instead
     } catch (e) {
@@ -390,7 +411,55 @@ async function understand(text) {
   }
   return { ...asDict(out), engine: "rules", engine_why: why };
 }
-export const resetUnderstanding = () => { llm.off = false; llm.history = []; };
+export const resetUnderstanding = () => { llm.off = false; llm.history = []; learning.pending = []; };
+
+/** An item waiting for its price, with the names the screen shows. */
+const named = (a) => ({ ...a, english: ITEMS_BY_KEY[a.item]?.english || a.item, telugu: ITEMS_BY_KEY[a.item]?.telugu || a.item });
+
+// ---------------------------------------------------------------- learning names safely
+// A word the model matched to an item is only a guess. It is kept aside and becomes a
+// name only when the bill is saved with that item still on it: if the shopkeeper
+// removed or corrected the line, undid it or cancelled the bill, the guess is dropped.
+const learning = { pending: [] };
+
+function settleLearning(out) {
+  if (out.intent === "confirm" && out.ok && out.saved_bill_id) {
+    const onBill = new Set((out.bill?.lines || []).map((l) => l.item));
+    const learnt = learning.pending.filter((p) => onBill.has(p.key) && assistant.learnName(VENDOR, p.key, p.word));
+    learning.pending = [];
+    return { ...out, learnt: learnt.map((p) => p.word), learnt_items: learnt.map((p) => ({ word: p.word, key: p.key, english: ITEMS_BY_KEY[p.key]?.english })) };
+  }
+  if (out.intent === "cancel" && out.ok) learning.pending = [];
+  return out;
+}
+
+/** Names the vendor added or the app learnt, per item (to review and remove wrong ones). */
+function learntNames() {
+  return store.customItems(VENDOR).filter((c) => (c.aliases || []).length && ITEMS_BY_KEY[c.key])
+    .map((c) => ({ key: c.key, english: ITEMS_BY_KEY[c.key].english, telugu: ITEMS_BY_KEY[c.key].telugu, names: c.aliases }));
+}
+
+// ---------------------------------------------------------------- voice log
+// The last 60 things heard, who understood them and what the app did: to see why
+// a sentence went wrong (misheard by speech-to-text, or misread afterwards).
+const voiceLog = {
+  mem: [],
+  read() {
+    try { const raw = globalThis.localStorage?.getItem("mandimate:voicelog"); return raw ? JSON.parse(raw) : this.mem; }
+    catch { return this.mem; }
+  },
+  write(list) {
+    this.mem = list;
+    try { globalThis.localStorage?.setItem("mandimate:voicelog", JSON.stringify(list)); } catch { /* memory only */ }
+  },
+};
+
+function logTurn(heard, voice, out) {
+  if (!heard.trim()) return;
+  const entry = { at: new Date().toISOString(), heard: heard.slice(0, 300), voice, engine: out.engine || null, why: out.engine_why || null,
+    intent: out.intent, ok: out.ok, en: String(out.reply?.en || "").slice(0, 300), te: String(out.reply?.te || "").slice(0, 300) };
+  voiceLog.write([...voiceLog.read(), entry].slice(-60));
+}
 
 const itemJson = (i) => ({ key: i.key, telugu: i.telugu, english: i.english, unit: i.defaultUnit,
   custom: Boolean(i.custom), names: i.extra || [] });

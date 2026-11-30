@@ -85,8 +85,12 @@ How to read the shopkeeper well:
   Item names may be misspelled: match by sound to the catalog (టమోటా/టమాట/tomato = tomato, ఉల్లిగడ్డ/ఎర్రగడ్డ = onion,
   ఆలుగడ్డ = potato). "X కేజీ/కిలో N" or "X రేటు/ధర N పెట్టు/సెట్ చేయి" = set the price of X to N per kg (qty null).
 - Use the current bill and the app's last question as context: "ఇంకో కిలో" with one item on the bill means that item.
-- If the sentence is cut off, or you cannot tell which item, quantity or price was meant, use "unclear" with one short
-  question (in the language they used). Never guess a number.
+- A missing price is normal: give rate null. The app uses the saved price, or asks for it itself. Never use "unclear"
+  only because no price was said ("పచ్చిమిర్చి 2 కిలో" -> set_item green_chilli qty 2 kg, rate null).
+- When the app just asked for an item's rate and they say a number ("80", "ఎనభై", "kilo 80"), that is set_item for
+  THAT item with rate = the number, qty null, change "set".
+- If the sentence is cut off, or you cannot tell which item or quantity was meant, use "unclear" with one short
+  question (in the language they used). Never guess a number. Never ask about something they did not say.
 - One sentence can hold several actions; output all of them in order.
 
 Rules: never compute amounts or totals. Copy numbers exactly as spoken (convert number words to digits).

@@ -125,8 +125,21 @@ recognised in layers:
    only when exactly one item sounds like it.
 3. **Your names**: Items → item → Other names, or by voice: "thakkali ante tomato" / "తక్కాళి అంటే టమాట".
 4. **Learnt from Sarvam AI**: when the AI matches a word you used to an item (and the word is really in what you
-   said), it is saved as that item's name, so the offline rules know it next time. A toast says what was learnt.
+   said), that is only a guess. It becomes the item's name, so the offline rules know it next time, **only when the
+   bill is saved with that item still on it**. A removed or corrected line, an undo or a cancelled bill drops the guess.
+   Wrong names can be removed in Settings → Sarvam AI → Voice log, or Items → item → Other names. Learning can be
+   switched off there too.
 5. **Speech recognition hints**: Sarvam's speech-to-text gets your names and the item names as key terms.
+
+## Missing prices, follow-up questions and the voice log
+
+- An item said without a saved price ("2 kilo green chilli") waits on the bill, marked **Rate?**, with a box to type
+  it. The app says the total and then the question ("Green chilli, 2 kg: what is the rate?"). After a spoken command,
+  the mic opens again for the answer. "80" fills the line and saves the price for next time.
+- After any question or "didn't understand" reply, the mic reopens automatically (at most 3 times in a row).
+- Settings → Sarvam AI → **Voice log**: what the phone heard, which engine understood it and what the app did, for
+  the last 60 sentences. If the first line is already wrong, speech-to-text misheard. If it is right but the action
+  is wrong, the understanding step misread it.
 
 ## How it works
 
