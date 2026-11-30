@@ -108,6 +108,7 @@ const customerJson = (c) => {
   const bills = store.allBills(VENDOR).filter((b) => b.customerId === c.id);
   return { id: c.id, name: c.name, phone: c.phone || "", kind: c.kind || "customer", due: c.due || "",
     balance: store.balance(VENDOR, c.id).round(2).toString(),
+    credit_entries: store.ledger(VENDOR, c.id).length, // 0: never took credit (named on cash/UPI bills only)
     since: t.unpaid[0]?.day || null, // oldest bill not yet paid
     bills: bills.length, spent: bills.reduce((a, b) => a.add(F(b.payable)), F(0)).toString(),
     last: bills.length ? bills[bills.length - 1].day : null };

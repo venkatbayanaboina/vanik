@@ -27,6 +27,25 @@ const ITEM_ALIASES = {};
 const PHRASES = new Set();
 let MAX_NGRAM = 1;
 
+// "బ్రింజల్", "brinjol" -> brinjal: unknown words matched by consonant sound to one item.
+const SOUND = {};
+const TE_C = { "క": "k", "ఖ": "k", "గ": "g", "ఘ": "g", "చ": "ch", "ఛ": "ch", "జ": "j", "ఝ": "j", "ట": "t", "ఠ": "t", "డ": "d",
+  "ఢ": "d", "ణ": "n", "త": "t", "థ": "t", "ద": "d", "ధ": "d", "న": "n", "ప": "p", "ఫ": "f", "బ": "b", "భ": "b", "మ": "m",
+  "య": "y", "ర": "r", "ఱ": "r", "ల": "l", "ళ": "l", "వ": "v", "శ": "s", "ష": "s", "స": "s", "హ": "h", "ం": "n",
+  "అ": "a", "ఆ": "a", "ఇ": "i", "ఈ": "i", "ఉ": "u", "ఊ": "u", "ఎ": "e", "ఏ": "e", "ఐ": "a", "ఒ": "o", "ఓ": "o", "ఔ": "a" };
+export function soundKey(word) {
+  let latin = "";
+  for (const ch of String(word).normalize("NFC").toLowerCase()) latin += TE_C[ch] ?? (/[a-z]/.test(ch) ? ch : "");
+  latin = latin.replace(/ph/g, "f").replace(/sh/g, "s").replace(/w/g, "v").replace(/z/g, "j");
+  // keep a leading vowel ("atukulu" is not "thakkali"), drop the others
+  return (latin[0] || "") + latin.slice(1).replace(/[aeiouh]/g, "").replace(/(.)\1+/g, "$1");
+}
+function soundsLikeItem(word) {
+  if ([...word].length < 4) return null;
+  const key = soundKey(word);
+  return key.length >= 3 ? SOUND[key] || null : null;
+}
+
 function rebuildAliases() {
   for (const k of Object.keys(ITEM_ALIASES)) delete ITEM_ALIASES[k];
   // built-ins first, the vendor's names after: a vendor's word wins
@@ -36,6 +55,15 @@ function rebuildAliases() {
       if (t) ITEM_ALIASES[t] = item.key;
     }
   }
+  for (const k of Object.keys(SOUND)) delete SOUND[k];
+  const clash = new Set();
+  for (const [alias, key] of Object.entries(ITEM_ALIASES)) {
+    if (alias.includes(" ")) continue;
+    const sk = soundKey(alias);
+    if (sk.length < 3) continue;
+    if (SOUND[sk] && SOUND[sk] !== key) clash.add(sk); else SOUND[sk] = key;
+  }
+  for (const sk of clash) delete SOUND[sk]; // ambiguous sounds match nothing
   PHRASES.clear();
   for (const p of [
     ...Object.keys(ITEM_ALIASES).filter((a) => a.includes(" ")),
@@ -80,7 +108,8 @@ export function normalise(text) {
   text = text.replace(/(\d)([^\d\s.,/])/gu, "$1 $2");
   text = text.replace(/([^\d\s.,/₹])(\d)/gu, "$1 $2");
   text = text.replace(/\s*\/\s*/g, " per ");
-  text = text.replace(/(?<!\d)[.,;:!?|]|[.,;:!?](?!\d)/g, " ");
+  text = text.replace(/(?<!\d),|,(?!\d)/g, " \u201a ");
+  text = text.replace(/(?<!\d)[.;:!?|]|[.;:!?](?!\d)/g, " ");
   text = text.replace(/-/g, " ");
   return text.replace(/\s+/g, " ").trim();
 }
@@ -228,11 +257,30 @@ export function parseNumber(tokens, i) {
 
 // ---------------------------------------------------------------- lexemes
 
+const SEP = "\u201a";
+const isTens = (w) => has(TENS_WORDS, w);
+const isUnits = (w) => has(UNITS_WORDS, w) && Number(UNITS_WORDS[w]) > 0 && Number(UNITS_WORDS[w]) < 10;
+
+/** "kilo 55 kilolu" said as words is "kilo 50, 5 kilolu": a tens word and a units word
+ *  between two unit words are a rate and a quantity, not one number. */
+function splitRateQty(out) {
+  for (let i = 1; i + 1 < out.length; i++) {
+    const lx = out[i];
+    if (lx.kind !== "NUM" || out[i - 1].kind !== "UNIT" || out[i + 1].kind !== "UNIT") continue;
+    const parts = lx.raw.split(" ");
+    if (parts.length !== 2 || !isTens(parts[0]) || !isUnits(parts[1])) continue;
+    out.splice(i, 1, { kind: "NUM", value: F(TENS_WORDS[parts[0]]), raw: parts[0] },
+      { kind: "NUM", value: F(UNITS_WORDS[parts[1]]), raw: parts[1] });
+  }
+  return out;
+}
+
 export function lex(tokens) {
   const out = [];
   let i = 0;
   while (i < tokens.length) {
     const t = tokens[i];
+    if (t === SEP) { i += 1; continue; } // a comma: only stops numbers running together
     const [value, j] = parseNumber(tokens, i);
     if (value !== null && j > i) {
       out.push({ kind: "NUM", value, raw: tokens.slice(i, j).join(" ") });
@@ -245,10 +293,11 @@ export function lex(tokens) {
     else if (S.PER_WORDS.has(t) && t !== "oka") out.push({ kind: "PER", raw: t });
     else if (S.RATE_WORDS.has(t)) out.push({ kind: "RATE", raw: t });
     else if (S.TOTAL_WORDS.has(t)) out.push({ kind: "TOTAL", raw: t });
+    else if (soundsLikeItem(t)) out.push({ kind: "ITEM", value: soundsLikeItem(t), raw: t });
     else out.push({ kind: "WORD", raw: t });
     i += 1;
   }
-  return out;
+  return splitRateQty(out);
 }
 
 // ---------------------------------------------------------------- atoms

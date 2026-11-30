@@ -9,6 +9,7 @@ import { ITEMS_BY_KEY, parse } from "./parser.js";
 import { addDays, istTime } from "./store.js";
 import { accountTimeline, analyse, periodRange, stockReport } from "./analytics.js";
 import { HELP } from "./help.js";
+import { teToLatin } from "./names.js";
 
 const PAYMENT_TE = { cash: "నగదు", upi: "యూపీఐ", credit: "అప్పు" };
 const PAYMENT_EN = { cash: "cash", upi: "UPI", credit: "credit" };
@@ -768,11 +769,11 @@ export class Assistant {
       : merged.map((m) => `${PAYMENT_EN[m.mode]} ₹${fmtMoney(m.amount)}`).join(", ");
     const howTe = merged.length === 1 ? PAYMENT_TE[merged[0].mode]
       : merged.map((m) => `${PAYMENT_TE[m.mode]} ${fmtMoney(m.amount)}`).join(", ");
-    let en = `Saved bill #${saved.id}: ₹${fmtMoney(payable)}, ${howEn}${who ? `, ${who.name}` : ""}.`;
+    let en = `Saved bill #${saved.id}: ₹${fmtMoney(payable)}, ${howEn}${who ? `, ${teToLatin(who.name)}` : ""}.`;
     let te = `బిల్లు ${saved.id} సేవ్ అయ్యింది: ${fmtMoney(payable)} రూపాయలు, ${howTe}${who ? `, ${who.name}` : ""}.`;
     if (credit && who) {
       const owes = this.store.balance(vendor, who.id);
-      en += ` ${who.name} now owes ₹${fmtMoney(owes)}.`;
+      en += ` ${teToLatin(who.name)} now owes ₹${fmtMoney(owes)}.`;
       te += ` ${who.name} మొత్తం బాకీ ${fmtMoney(owes)} రూపాయలు.`;
     }
     const notes = explicit ? [] : ["Saved as a cash sale. Say 'UPI' or 'credit' to record another payment mode."];
@@ -789,7 +790,7 @@ export class Assistant {
     const since = t.unpaid[0]?.day;
     const last = bills.length ? bills[bills.length - 1].day : null;
     const d = (iso) => `${Number(iso.slice(8))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
-    const en = `${who.name}: ${plural(bills.length, "bill")}, ₹${fmtMoney(spent)} in all.`
+    const en = `${teToLatin(who.name)}: ${plural(bills.length, "bill")}, ₹${fmtMoney(spent)} in all.`
       + (owes.gt(0) ? ` Owes ₹${fmtMoney(owes)}${since ? ` since ${d(since)}` : ""}.` : " Owes nothing.")
       + (last ? ` Last bill ${d(last)}.` : "");
     const te = `${who.name}: ${teBills(bills.length)}, మొత్తం ${fmtMoney(spent)} రూపాయలు.`
@@ -848,9 +849,9 @@ export class Assistant {
     const who = name ? this.store.customerByName(vendor, name, false) : null;
     if (!who) return reply("settle", `I have no customer called ${name}.`, `${name} అనే కస్టమర్ లేరు.`, lang, { ok: false });
     const owes = this.store.balance(vendor, who.id);
-    if (!owes.gt(0)) return reply("settle", `${who.name} owes nothing.`, `${who.name} బాకీ ఏమీ లేదు.`, lang, { query: { kind: "customer", id: who.id } });
+    if (!owes.gt(0)) return reply("settle", `${teToLatin(who.name)} owes nothing.`, `${who.name} బాకీ ఏమీ లేదు.`, lang, { query: { kind: "customer", id: who.id } });
     this.store.recordPayment(vendor, who.id, owes.toString(), mode || "cash");
-    return reply("settle", `${who.name} paid all ₹${fmtMoney(owes)}. Account cleared.`,
+    return reply("settle", `${teToLatin(who.name)} paid all ₹${fmtMoney(owes)}. Account cleared.`,
       `${who.name} మొత్తం ${fmtMoney(owes)} రూపాయలు కట్టారు. ఖాతా క్లియర్ అయ్యింది.`, lang, { query: { kind: "customer", id: who.id } });
   }
 
@@ -864,7 +865,7 @@ export class Assistant {
     const owes = this.store.balance(vendor, who.id);
     const left = owes.gt(0) ? `still owes ₹${fmtMoney(owes)}` : owes.eq(0) ? "owes nothing now" : `has paid ₹${fmtMoney(F(0).sub(owes))} extra`;
     const leftTe = owes.gt(0) ? `ఇంకా ${fmtMoney(owes)} రూపాయలు బాకీ` : owes.eq(0) ? "బాకీ ఏమీ లేదు" : "ఎక్కువ కట్టారు";
-    return reply("customer_payment", `Got ₹${fmtMoney(F(String(amount)))} from ${who.name}; ${left}.`,
+    return reply("customer_payment", `Got ₹${fmtMoney(F(String(amount)))} from ${teToLatin(who.name)}; ${left}.`,
       `${who.name} నుంచి ${fmtMoney(F(String(amount)))} రూపాయలు వచ్చాయి; ${leftTe}.`, lang);
   }
 
@@ -873,7 +874,7 @@ export class Assistant {
       const who = this.store.customerByName(vendor, name, false);
       if (who) {
         const owes = this.store.balance(vendor, who.id);
-        return reply("query", `${who.name} owes ₹${fmtMoney(owes)}.`, `${who.name} బాకీ ${fmtMoney(owes)} రూపాయలు.`, lang,
+        return reply("query", `${teToLatin(who.name)} owes ₹${fmtMoney(owes)}.`, `${who.name} బాకీ ${fmtMoney(owes)} రూపాయలు.`, lang,
           { query: { kind: "due", customer: who.name, id: who.id, balance: fmtMoney(owes) } });
       }
     }
@@ -882,7 +883,7 @@ export class Assistant {
     const total = dues.reduce((a, d) => a.add(d.balance), F(0));
     const top = dues.slice(0, 5);
     return reply("query",
-      `${plural(dues.length, "customer")} owe ₹${fmtMoney(total)}: ${top.map((d) => `${d.customer.name} ₹${fmtMoney(d.balance)}`).join(", ")}.`,
+      `${plural(dues.length, "customer")} owe ₹${fmtMoney(total)}: ${top.map((d) => `${teToLatin(d.customer.name)} ₹${fmtMoney(d.balance)}`).join(", ")}.`,
       `${dues.length} మంది బాకీ, మొత్తం ${fmtMoney(total)} రూపాయలు: ${top.map((d) => `${d.customer.name} ${fmtMoney(d.balance)}`).join(", ")}.`,
       lang, { query: { kind: "due" } });
   }

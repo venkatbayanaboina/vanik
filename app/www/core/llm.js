@@ -318,8 +318,10 @@ export function toCommands(json, text) {
     } else if (a.op === "open_customer") {
       if (!a.customer) return null;
       commands.push(base("open_customer", { customer: String(a.customer).trim().slice(0, 40) }));
+    } else if (a.op === "analysis" && a.kind === "stock") { // stock questions belong to the stock page
+      commands.push(base("stock", { query: { kind: ITEMS_BY_KEY[a.item] ? "item" : "page", item: ITEMS_BY_KEY[a.item] ? a.item : null } }));
     } else if (a.op === "analysis") {
-      if (!["profit", "explain", "top", "stock", "sales"].includes(a.kind)) return null;
+      if (!["profit", "explain", "top", "sales"].includes(a.kind)) return null;
       commands.push(base("analysis", { query: { kind: a.kind, period: ["today", "yesterday", "week", "month"].includes(a.period) ? a.period : "today",
         item: ITEMS_BY_KEY[a.item] ? a.item : null } }));
     } else if (a.op === "price_query") {

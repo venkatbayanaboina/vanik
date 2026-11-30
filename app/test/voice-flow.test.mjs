@@ -73,3 +73,28 @@ test("a product nobody listed is added and billed, even offline", async () => {
   assert.equal((await say("సేమియా ఇంకో ప్యాకెట్")).bill.payable, "60");
   assert.ok((await localApi("/api/items")).some((i) => i.telugu === "సేమియా" && i.custom));
 });
+
+test("names said in any spelling, and numbers split by a comma or by kilo...kilo", () => {
+  for (const [said, item, qty, amount] of [
+    ["బ్రింజల్ కేజీ 50 రూపాయలు 5 కేజీలు", "brinjal", "5", "250"],
+    ["టొమేటో 2 కిలో 30", "tomato", "2", "60"],
+    ["brinjol 2 kilo 40", "brinjal", "2", "80"],
+    ["వంకాయలు కిలో యాభై, ఐదు కిలోలు", "brinjal", "5", "250"],
+    ["వంకాయలు కిలో యాభై ఐదు కిలోలు", "brinjal", "5", "250"],
+  ]) {
+    const { bot, store } = fresh();
+    bot.handle(said);
+    const l = store.loadDraft("demo").lines[0];
+    assert.deepEqual(l && [l.item, l.qty.toString(), l.amount.toString()], [item, qty, amount], said);
+  }
+  const { bot } = fresh();
+  assert.equal(bot.handle("thakkali 1 kilo 40").intent, "unknown"); // not mistaken for poha (అటుకులు)
+});
+
+test("Telugu names read in English letters", async () => {
+  const { teToLatin } = await import("../www/core/names.js");
+  assert.deepEqual(["సృజన", "రమేష్", "లక్ష్మి", "వెంకట్", "గౌతమ్"].map(teToLatin), ["Srujana", "Ramesh", "Lakshmi", "Venkat", "Gautam"]);
+  const { bot } = fresh();
+  bot.handle("tomato 1 kilo 40");
+  assert.match(bot.handle("సృజన పేరు మీద అప్పు").en, /Srujana now owes ₹40/);
+});
