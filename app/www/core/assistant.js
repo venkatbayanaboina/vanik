@@ -5,7 +5,7 @@
 
 import { F, Frac } from "./frac.js";
 import { Bill, BillingError, Line, Rate, Unit, convertible, describeQty, fmtMoney, fmtQty, toBase } from "./billing.js";
-import { ITEMS_BY_KEY, nameProblem, normalise, parse, setCustomItems } from "./parser.js";
+import { ITEMS_BY_KEY, LUMP_ITEM, nameProblem, normalise, parse, setCustomItems } from "./parser.js";
 import { addDays, istTime } from "./store.js";
 import { accountTimeline, analyse, periodRange, stockReport } from "./analytics.js";
 import { HELP } from "./help.js";
@@ -454,9 +454,18 @@ export class Assistant {
       return reply("unclear", "Noted the name, but no bill is waiting for it. Say 'save on <name>'.",
         "పేరు విన్నాను, కానీ సేవ్ చేయాల్సిన బిల్లు అడగలేదు. 'పేరు మీద సేవ్ చేయి' అని చెప్పండి.", lang, { ok: false });
     }
+    if (cmd.intent === "lump_sum") return this._lumpSum(vendor, cmd, lang);
+    // "Rajesh 500 credit" with no bill open: that amount on Rajesh, as a bill of its own
+    if (cmd.intent === "confirm" && cmd.lump?.customer && !this.store.loadDraft(vendor).lines.length
+        && !(this.store.getSession(vendor).awaiting_rate || []).length) {
+      const mode = cmd.payments?.[0]?.mode || cmd.payment || "credit";
+      return this._lumpSum(vendor, { ...cmd, customer: cmd.lump.customer, amount: cmd.lump.amount, payment: mode }, lang);
+    }
     if (cmd.intent === "confirm") {
+      // "Rajesh 500 credit" on an open bill: the spoken name is the customer, no need to ask
+      const credit = cmd.payment === "credit" || cmd.rest === "credit" || (cmd.payments || []).some((p) => p.mode === "credit");
       return this._save(vendor, { payments: cmd.payments || [], rest: cmd.rest ?? (cmd.payments?.length ? null : cmd.payment),
-        customer: cmd.customer, explicit: Boolean(cmd.payment || cmd.payments?.length) }, lang);
+        customer: cmd.customer || (credit ? cmd.lump?.customer : null) || null, explicit: Boolean(cmd.payment || cmd.payments?.length) }, lang);
     }
     if (cmd.intent === "customer_payment") return this._received(vendor, cmd.customer, cmd.amount, cmd.payment, lang);
     if (cmd.intent === "query" && cmd.query?.kind === "due") return this._dues(vendor, cmd.query.customer, lang);
@@ -743,6 +752,28 @@ export class Assistant {
    * mode for whatever is left (or the whole bill); customer: a name. Credit needs a
    * name; a part payment needs to know how the rest is paid; it asks for either.
    */
+  /**
+   * A bill the shopkeeper already added up, said as one amount ("Rajesh took groceries
+   * worth 500"): saved as a bill with one "Goods (lump sum)" line, so it shows in the
+   * bills, the customer's account and the sales like any other. Named customer and no
+   * payment word: on credit. No name: cash (or the name is asked for credit).
+   */
+  _lumpSum(vendor, cmd, lang) {
+    const draft = this.store.loadDraft(vendor);
+    if (draft.lines.length) {
+      return reply("lump_sum", `A bill is open (₹${fmtMoney(draft.payable)}). Save or clear it first, then say the amount again.`,
+        `ఒక బిల్లు తెరిచి ఉంది (${fmtMoney(draft.payable)} రూపాయలు). ముందు దాన్ని సేవ్ చేయండి లేదా తీసేయండి, తర్వాత మళ్ళీ చెప్పండి.`, lang, { ok: false });
+    }
+    let amount;
+    try { amount = F(String(cmd.amount)); } catch { amount = null; }
+    if (!amount || !amount.gt(0)) return reply("lump_sum", "How much was the bill?", "బిల్లు ఎంత?", lang, { ok: false });
+    const mode = cmd.payment || (cmd.customer ? "credit" : "cash");
+    draft.lines.push(new Line(LUMP_ITEM, F(1), Unit.PIECE, new Rate(amount, Unit.PIECE), "spoken"));
+    this.store.saveDraft(vendor, draft);
+    this.store.setSession(vendor, { ...this.store.getSession(vendor), awaiting_rate: [], pending_save: null });
+    return this._save(vendor, { payments: [], rest: mode, customer: cmd.customer || null, explicit: true }, lang);
+  }
+
   _save(vendor, { payments = [], rest = null, customer = null, explicit = false }, lang) {
     const session = this.store.getSession(vendor);
     const awaiting = session.awaiting_rate || [];

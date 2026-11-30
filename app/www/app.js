@@ -321,7 +321,8 @@ function handleResult(r) {
       || ["query", "cancel", "read_bill", "ask", "unclear", "customer_payment", "undo", "discount", "price_query", "open_customer", "stock", "add_alias",
         "stock_edit", "help", "settle", "next_customer",
         "purchase", "expense", "analysis"].includes(r.intent);
-    if (ask) toast(text, r.ok, r.intent === "ask" || state.awaiting.length ? 6000 : 3200);
+    // away from the bill screen the bill isn't visible: always say what happened
+    if (ask || state.view !== "bill") toast(text, r.ok, r.intent === "ask" || state.awaiting.length ? 6000 : 3800);
     else if (r.notes?.length) toast(r.notes[0], true);
   }
   const spoken = speak(speakText, voiceLang);
@@ -481,7 +482,7 @@ $("#open-keys").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------- saving with a name / split
-const APP_VERSION = "1.4.0";
+const APP_VERSION = "1.5.0";
 const MODE_LABEL = (m) => T(...(PAY[m] || [m, m]));
 
 async function confirmWith(body) {
@@ -563,7 +564,7 @@ async function loadKhata() {
     h("div", { class: "avatar", "aria-hidden": "true" }, [...nm(p.name)][0].toUpperCase()),
     h("div", { class: "row-main" }, h("div", { class: "row-title" }, nm(p.name)),
       h("div", { class: `row-sub ${p.due && p.due < todayIso() && Number(p.balance) > 0 ? "due" : ""}` }, [
-        `${p.bills} ${T("బిల్లులు", "bills")}`,
+        `${p.bills} ${T("బిల్లులు", p.bills === 1 ? "bill" : "bills")}`,
         Number(p.balance) > 0 && p.since ? T(`${shortDate(p.since)} నుంచి బాకీ`, `owing since ${shortDate(p.since)}`) : "",
         p.due && Number(p.balance) > 0 ? `${T("గడువు", "due")} ${shortDate(p.due)}` : "",
       ].filter(Boolean).join(" · "))),
@@ -1787,7 +1788,7 @@ async function loadNotebook() {
       body.push(h("div", { class: "section-h" }, T("ఎక్కువ కొన్న కస్టమర్లు", "Top customers")));
       body.push(h("div", { class: "card" }, a.customers.map((c) => h("button", { type: "button", class: "row", onclick: () => openCustomer(c.id) },
         h("div", { class: "avatar", "aria-hidden": "true" }, [...nm(c.name)][0].toUpperCase()),
-        h("div", { class: "row-main" }, h("div", { class: "row-title" }, nm(c.name)), h("div", { class: "row-sub" }, `${c.bills} ${T("బిల్లులు", "bills")}`)),
+        h("div", { class: "row-main" }, h("div", { class: "row-title" }, nm(c.name)), h("div", { class: "row-sub" }, `${c.bills} ${T("బిల్లులు", c.bills === 1 ? "bill" : "bills")}`)),
         h("div", { class: "row-amt" }, `₹${fmt(c.revenue)}`)))));
     }
   } else {
@@ -1929,7 +1930,7 @@ async function loadPrices() {
   const q = ($("#item-search").value || "").trim().toLowerCase();
   const fits = (it) => it.custom || type === "both" || (type === "veg" ? it.category !== "grocery" : it.category === "grocery");
   const matches = (it) => !q || [it.english, it.telugu, ...(it.extra || [])].some((n) => String(n).toLowerCase().includes(q));
-  const order = ALL_ITEMS.filter((it) => (q ? matches(it) : fits(it)))
+  const order = ALL_ITEMS.filter((it) => it.category !== "lump" && (q ? matches(it) : fits(it)))
     .sort((a, b) => Number(Boolean(prices[b.key])) - Number(Boolean(prices[a.key]))
       || Number(Boolean(b.custom)) - Number(Boolean(a.custom)));
   $("#price-grid").replaceChildren(

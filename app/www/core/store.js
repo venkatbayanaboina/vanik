@@ -136,7 +136,8 @@ export class Store {
     data.draft = null;
     // remember what was actually charged; cost and stock from the stock book
     saved.costs = bill.lines.map((line) => {
-      data.prices[line.item] = { rate: line.rate.toJSON(), updatedAt: now.toISOString() };
+      // a lump-sum line's amount is not a price to remember
+      if (line.item !== "goods") data.prices[line.item] = { rate: line.rate.toJSON(), updatedAt: now.toISOString() };
       const [dimension, base] = toBase(line.qty, line.unit);
       const st = (data.stock ||= {})[line.item];
       if (!st || st.dimension !== dimension) return null;

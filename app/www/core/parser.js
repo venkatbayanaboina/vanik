@@ -50,7 +50,8 @@ function rebuildAliases() {
   for (const k of Object.keys(ITEM_ALIASES)) delete ITEM_ALIASES[k];
   // built-ins first, the vendor's names after: a vendor's word wins
   for (const item of ITEMS) {
-    for (const a of item.aliases) {
+    // the names shown on screen are always understood too, whatever the alias list says
+    for (const a of [...item.aliases, item.english, String(item.english || "").replace(/'/g, ""), item.telugu]) {
       const t = normalise(a);
       if (t) ITEM_ALIASES[t] = item.key;
     }
@@ -517,6 +518,9 @@ const command = (intent, extra = {}) => ({
   payments: [], rest: null, customer: null, amount: null, ...extra,
 });
 
+/** The catalog line used for a bill said as one amount (not a product). */
+export const LUMP_ITEM = "goods";
+
 export function parse(text) {
   const tokens = tokenize(text);
   const lang = detectLang(tokens, text);
@@ -525,6 +529,11 @@ export function parse(text) {
   const payTok = tokens.find((t) => has(PAYMENT_WORDS, t));
   const payment = payTok ? PAYMENT_WORDS[payTok] : null;
   const lexes = lex(tokens);
+  // speech-to-text writes "rate to 50" as "rate 2 50": a lone "2" right after a rate word and
+  // before another number is the word "to", not a quantity (else it bills 50 kg at ₹2)
+  for (let i = lexes.length - 3; i >= 0; i--) {
+    if (lexes[i].kind === "RATE" && lexes[i + 1].kind === "NUM" && lexes[i + 1].raw === "2" && lexes[i + 2].kind === "NUM") lexes.splice(i + 1, 1);
+  }
   const items = lexes.filter((l) => l.kind === "ITEM").map((l) => l.value);
   const numbers = lexes.filter((l) => l.kind === "NUM");
 
@@ -543,6 +552,12 @@ export function parse(text) {
   // "how do I add stock?", "appu ela rayali?": open the screen, point at the spot, say the steps
   if (hasAny(tokens, S.HELP_WORDS) && !numbers.length && !hasAny(tokens, S.PROFIT_WORDS)) {
     return command("help", { lang, topic: helpTopic(text) });
+  }
+  // a bill already added up, as one amount: "Rajesh took groceries worth 500", "రాజేష్ 500 రూపాయల సరుకులు తీసుకున్నాడు"
+  const shopBought = hasAny(tokens, S.SUPPLIER_WORDS) || tokens.some((t) => ["konnanu", "konna", "కొన్నాను", "కొన్నా"].includes(t));
+  if (numbers.length === 1 && items.every((k) => k === LUMP_ITEM) && (items.length || hasAny(tokens, S.LUMP_WORDS))
+      && !shopBought && !hasAny(tokens, S.EXPENSE_WORDS) && !hasAny(tokens, S.STOCK_WORDS)) {
+    return command("lump_sum", { lang, customer: nameFrom(lexes), amount: numbers[0].value.toString(), payment });
   }
   // stock edits: "biyyam stock 20 kilo cheyyi", "biyyam konna dhara 45", "biyyam 10 kilo kante takkuvaithe cheppu"
   if (items.length === 1 && numbers.length === 1) {
@@ -690,7 +705,9 @@ export function parse(text) {
   if ((hasAny(tokens, S.CONFIRM_WORDS) || hasAny(tokens, S.NAME_WORDS) || (payment && !items.length)) && !items.length) {
     const { payments, rest } = paymentsFrom(lexes);
     const named = hasAny(tokens, S.NAME_WORDS) || lexes.some((l) => l.raw === "for");
-    return command("confirm", { lang, payment, payments, rest, customer: named ? nameFrom(lexes) : null });
+    // "Rajesh 500 credit" with no bill open: a lump sum on Rajesh (the assistant decides, it knows the bill)
+    const lump = numbers.length === 1 ? { customer: nameFrom(lexes), amount: numbers[0].value.toString() } : null;
+    return command("confirm", { lang, payment, payments, rest, customer: named ? nameFrom(lexes) : null, lump });
   }
 
   const lines = group(atomsFrom(lexes));

@@ -755,6 +755,17 @@ export default {
   },
   {
    "aliases": [
+    "lump sum",
+    "lumpsum"
+   ],
+   "category": "lump",
+   "defaultUnit": "piece",
+   "english": "Goods (lump sum)",
+   "key": "goods",
+   "telugu": "సరుకులు (మొత్తం)"
+  },
+  {
+   "aliases": [
     "salt",
     "uppu",
     "ఉప్పు"
@@ -1497,6 +1508,48 @@ export default {
    "నష్టం",
    "నష్టాలు"
   ],
+  "LUMP_WORDS": [
+   "goods",
+   "groceries",
+   "grocery",
+   "konnadu",
+   "konnaru",
+   "lump",
+   "lumpsum",
+   "saamaan",
+   "samaan",
+   "saman",
+   "samanlu",
+   "sarukulu",
+   "taken",
+   "takes",
+   "teeskundi",
+   "teeskunnadu",
+   "teeskunnaru",
+   "teesukundi",
+   "teesukunnadu",
+   "tisukunnadu",
+   "took",
+   "viluva",
+   "worth",
+   "write",
+   "కొన్నది",
+   "కొన్నాడు",
+   "కొన్నారు",
+   "తీసుకుంది",
+   "తీసుకున్నాడు",
+   "తీసుకున్నారు",
+   "తీసుకెళ్లాడు",
+   "తీసుకెళ్ళాడు",
+   "తీసుకెళ్ళింది",
+   "తీస్కున్నాడు",
+   "రూపాయల",
+   "విలువ",
+   "సరుకు",
+   "సరుకులు",
+   "సామాను",
+   "సామాన్లు"
+  ],
   "MONTH_WORDS": [
    "month",
    "monthly",
@@ -1633,7 +1686,9 @@ export default {
    "price",
    "rate",
    "rete",
-   "ధర"
+   "ధర",
+   "రేటు",
+   "రేట్"
   ],
   "REDUCE_WORDS": [
    "less",

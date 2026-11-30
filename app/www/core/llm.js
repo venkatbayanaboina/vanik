@@ -74,6 +74,9 @@ Actions (use only these):
    - payments = parts said WITH an amount. rest = how the remaining (or whole) amount is paid.
    - "UPI 200, rest credit" -> payments [{upi,200}], rest "credit". "all credit on Ramesh" -> customer "Ramesh", rest "credit".
    - "save" / "done" / "ayyindi" with no mode -> rest null.
+{"op":"lump_sum","customer":"<name>"|null,"amount":"<number>","mode":"cash|upi|credit"|null}
+   a bill the shopkeeper already added up, said as ONE amount with no item list ("Rajesh took groceries worth 500",
+   "రాజేష్ 500 రూపాయల సరుకులు తీసుకున్నాడు", "write 500 on Rajesh"). mode null if not said (a named customer means credit).
 {"op":"customer_payment","customer":"<name>","amount":"<number>","mode":"cash|upi"}   a customer paying back old credit
 {"op":"query","kind":"bill|sales_today|sales_yesterday|item_sales|due","item":"<key>"|null,"customer":"<name>"|null}
    - bill = read the current bill / total; due = who owes how much (customer optional).
@@ -128,7 +131,7 @@ const EXAMPLES = [
 ];
 
 function catalogText() {
-  return ITEMS.map((i) => {
+  return ITEMS.filter((i) => i.category !== "lump").map((i) => {
     const said = [...new Set([...(i.extra || []), ...i.aliases.filter((a) => a !== i.english.toLowerCase() && a !== i.telugu)])].slice(0, 4);
     return `${i.key}=${i.english}/${i.telugu}${said.length ? `/${said.join("/")}` : ""}`;
   }).join("; ");
@@ -242,7 +245,9 @@ export function toCommands(json, text) {
   for (const a of json.actions.slice(0, 20)) {
     if (!a || typeof a !== "object") return null;
     if (a.op === "set_item") {
-      const qty = num(a.qty), rate = num(a.rate), rateQty = num(a.rate_qty), total = num(a.total_price);
+      let qty = num(a.qty), rate = num(a.rate), rateQty = num(a.rate_qty), total = num(a.total_price);
+      // a "total" with no quantity can only be the price per unit ("potato rate 50")
+      if (qty === null && rate === null && total) { rate = total; total = null; }
       if ([qty, rate, rateQty, total].includes(undefined)) return null;
       if (![qty, rate, rateQty, total].every(ok)) return null;
       const unit = UNITS.includes(a.unit) ? a.unit : null;
@@ -346,6 +351,11 @@ export function toCommands(json, text) {
       const rest = MODES.includes(a.rest) ? a.rest : null;
       commands.push(base("confirm", { payments, rest, payment: rest || payments[0]?.mode || null,
         customer: a.customer ? String(a.customer).trim().slice(0, 40) : null }));
+    } else if (a.op === "lump_sum") {
+      const amount = num(a.amount);
+      if (!amount || !ok(amount)) return null;
+      commands.push(base("lump_sum", { customer: a.customer ? String(a.customer).trim().slice(0, 40) : null, amount: amount.toString(),
+        payment: ["cash", "upi", "credit"].includes(a.mode) ? a.mode : null }));
     } else if (a.op === "customer_payment") {
       const amount = num(a.amount);
       if (!amount || !ok(amount) || !a.customer) return null;

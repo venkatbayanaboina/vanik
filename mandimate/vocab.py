@@ -510,6 +510,9 @@ ITEMS: tuple[Item, ...] = (
         "grocery",
     ),
     Item("jaggery", "Jaggery", "బెల్లం", Unit.KG, ("jaggery", "bellam", "gud", "బెల్లం"), "grocery"),
+    # Not a product: one line for a bill the shopkeeper already added up ("Rajesh took
+    # goods worth 500"). Hidden from the item list; its amount is never kept as a price.
+    Item("goods", "Goods (lump sum)", "సరుకులు (మొత్తం)", Unit.PIECE, ("lump sum", "lumpsum"), "lump"),
     Item("salt", "Salt", "ఉప్పు", Unit.PACKET, ("salt", "uppu", "ఉప్పు"), "grocery"),
     Item(
         "toor_dal",
@@ -948,7 +951,7 @@ RUPEE_WORDS = {
     "rupaye",
 }
 PER_WORDS = {"per", "each", "/", "ki", "ku", "కి", "కు", "oka"}  # "kilo ki 40"
-RATE_WORDS = {"rate", "price", "dhara", "dara", "ధర", "rete", "at", "@"}
+RATE_WORDS = {"rate", "price", "dhara", "dara", "ధర", "rete", "రేటు", "రేట్", "at", "@"}
 TOTAL_WORDS = {"total", "mottham", "motham", "మొత్తం", "altogether"}
 
 # --- intents ----------------------------------------------------------------------
@@ -1320,6 +1323,50 @@ PAYMENT_WORDS: dict[str, str] = {
     "baki": "credit",
     "అప్పు": "credit",
     "బాకీ": "credit",
+}
+
+# A bill already added up, said as one amount: "Rajesh took groceries worth 500"
+LUMP_WORDS = {
+    "took",
+    "taken",
+    "takes",
+    "worth",
+    "groceries",
+    "grocery",
+    "goods",
+    "saamaan",
+    "samaan",
+    "saman",
+    "samanlu",
+    "సామాను",
+    "సామాన్లు",
+    "sarukulu",
+    "సరుకులు",
+    "సరుకు",
+    "teeskunnadu",
+    "teesukunnadu",
+    "tisukunnadu",
+    "teeskundi",
+    "teesukundi",
+    "teeskunnaru",
+    "తీసుకున్నాడు",
+    "తీసుకుంది",
+    "తీసుకున్నారు",
+    "తీస్కున్నాడు",
+    "తీసుకెళ్ళాడు",
+    "తీసుకెళ్లాడు",
+    "తీసుకెళ్ళింది",
+    "konnadu",
+    "konnaru",
+    "కొన్నాడు",
+    "కొన్నారు",
+    "కొన్నది",
+    "lump",
+    "lumpsum",
+    "write",
+    "విలువ",
+    "viluva",
+    "రూపాయల",
 }
 
 # Saving a bill: whose name, what is left, money received later

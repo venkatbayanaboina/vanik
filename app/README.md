@@ -131,6 +131,12 @@ recognised in layers:
    switched off there too.
 5. **Speech recognition hints**: Sarvam's speech-to-text gets your names and the item names as key terms.
 
+## Bills already added up (lump sum)
+
+"Rajesh took groceries worth 500" / "రాజేష్ 500 రూపాయల సరుకులు తీసుకున్నాడు" / "Rajesh 500 credit" (with no bill open)
+saves a bill with one "Goods (lump sum)" line. A named customer means credit unless cash/UPI is said. It shows in
+Bills, the customer's account and sales, but has no item breakdown, so it adds nothing to stock or per-item profit.
+
 ## Missing prices, follow-up questions and the voice log
 
 - An item said without a saved price ("2 kilo green chilli") waits on the bill, marked **Rate?**, with a box to type
