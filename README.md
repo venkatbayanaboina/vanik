@@ -30,7 +30,7 @@ type what you would say.
   Settings → Sarvam AI. (A key given to the container is served to the browser: use it only on your
   own machine.)
 
-**Live link:** https://venkatbayanaboina.github.io/smart-tally/ (same app, published from this repo by
+**Live link:** https://venkatbayanaboina.github.io/Vanik/ (same app, published from this repo by
 `.github/workflows/pages.yml`).
 
 **Android app:** the same code is packaged with Capacitor (`app/android`); build steps in
@@ -91,6 +91,13 @@ Dockerfile, docker-compose.yml, .env.example
 ```
 
 Run the tests: `cd app && npm ci && node --test test/*.test.mjs`.
+
+## How it was built
+
+Built by **Bayanaboina Venkatasubbaiah** with AI assistance (Claude Code, Anthropic's coding assistant).
+I designed the product and its voice flows, decided the features from real shop scenarios, tested the
+app and its sentences, and reviewed and directed every change; much of the code was written with the
+AI assistant, which is credited as co-author on the commits.
 
 ## Status (honest)
 

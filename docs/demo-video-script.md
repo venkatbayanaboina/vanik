@@ -25,7 +25,7 @@ the mic on). Keep it under 3:00. Upload to YouTube as **Unlisted** (not Private)
 | 2:45–3:00 | Close | "Vanik: the shopkeeper speaks, the khata keeps itself. Code, Docker and a live link are in the description." |
 
 **YouTube description:** "Vanik: a voice-first billing and credit book for small shops in India
-(Telugu + English). Code: https://github.com/venkatbayanaboina/smart-tally · Live:
-https://venkatbayanaboina.github.io/smart-tally/"
+(Telugu + English). Code: https://github.com/venkatbayanaboina/Vanik · Live:
+https://venkatbayanaboina.github.io/Vanik/"
 
 If a sentence is misheard during recording, just say it again: that is fine, and it shows the real product.

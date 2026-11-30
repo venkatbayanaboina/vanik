@@ -4,7 +4,7 @@
 name: Live demo (GitHub Pages)
 on:
   push:
-    branches: [claude/mandimate-mvp, main]
+    branches: [main/vanik-mvp, main]
   workflow_dispatch:
 permissions:
   contents: read
