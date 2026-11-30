@@ -24,7 +24,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
+      # the runner already has the Android SDK; just accept its licences
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - run: npm ci
       - name: Tests (same cases as the Python suite)
         run: npm test
