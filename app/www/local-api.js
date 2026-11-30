@@ -3,7 +3,7 @@
 
 import { F } from "./core/frac.js";
 import { Assistant, EXPENSE_LABEL, asDict, expenseCategory, salesSummary, serializeBill } from "./core/assistant.js";
-import { BillingError, Line, Rate, Unit, convertible, toBase } from "./core/billing.js";
+import { BillingError, Line, Rate, Unit, convertible, fmtMoney, toBase } from "./core/billing.js";
 import { accountTimeline, analyse, stockReport } from "./core/analytics.js";
 import { ITEMS, ITEMS_BY_KEY, lex, nameProblem, normalise, parse, setCustomItems, tokenize } from "./core/parser.js";
 import { MemoryStorage, Store, addDays, istDate, istTime } from "./core/store.js";
@@ -90,6 +90,39 @@ const routes = [
   }],
   ["POST", /^\/api\/bill\/cancel$/, () => settleLearning(asDict(assistant.handle("cancel", VENDOR)))],
   ["GET", /^\/api\/sales$/, () => salesSummary(store, VENDOR, store.today())],
+  // the home screen's strip: sold today, bills, cash in hand from sales, credit to collect
+  // a sample shop for a demo: 3 days of stock, prices, bills, credit and an expense, made by
+  // saying ordinary sentences to the engine (only on an empty notebook, never over real data)
+  ["POST", /^\/api\/demo$/, () => {
+    if (store.allBills(VENDOR).length) throw new HttpError(409, "There are already bills on this phone.");
+    const realClock = store.clock;
+    const days = [
+      ["50 kilo biyyam vachindi kilo 42 Ravi nunchi", "30 kilo tomato vachindi kilo 25", "25 kilo onion vachindi kilo 22",
+        "20 kilo potato vachindi kilo 20", "10 kilo toor dal vachindi kilo 120",
+        "tomato 2 kilo 40, onion 1 kilo 32", "cash", "biyyam 5 kilo 55, toor dal 1 kilo 150", "Ramesh peru meeda",
+        "potato 3 kilo 30", "upi", "current bill 600 kattanu"],
+      ["tomato 1 kilo 40, potato 2 kilo 30", "cash", "biyyam 10 kilo 55", "Suresh peru meeda appu",
+        "onion 2 kilo 32, tomato 1 kilo 40", "upi", "Ramesh 200 kattadu"],
+      ["tomato 3 kilo 40, onion 2 kilo 32", "cash", "toor dal 2 kilo 150, biyyam 5 kilo 55", "upi",
+        "potato 2 kilo 30, tomato 1 kilo 40", "Lakshmi peru meeda appu", "tea 50 kharchu"],
+    ];
+    try {
+      days.forEach((said, i) => {
+        const at = new Date(realClock().getTime() - (days.length - 1 - i) * 86400000);
+        at.setUTCHours(4, 30, 0, 0); // 10:00 IST
+        let step = 0;
+        store.clock = () => new Date(at.getTime() + (step++) * 7 * 60000);
+        for (const s of said) assistant.handle(s, VENDOR);
+      });
+    } finally { store.clock = realClock; }
+    store.setSession(VENDOR, {});
+    return { ok: true, bills: store.allBills(VENDOR).length };
+  }],
+  ["GET", /^\/api\/today$/, () => {
+    const s = salesSummary(store, VENDOR, store.today());
+    const due = store.dues(VENDOR).filter((d) => d.balance.gt(0)).reduce((a, d) => a.add(d.balance), F(0));
+    return { total: s.total, bills: s.bills, cash: s.by_payment.cash || "0", upi: s.by_payment.upi || "0", due: fmtMoney(due) };
+  }],
   ["GET", /^\/api\/sales\/yesterday$/, () => salesSummary(store, VENDOR, addDays(store.today(), -1))],
   ["GET", /^\/api\/prices$/, () => Object.fromEntries(Object.entries(store.prices(VENDOR)).map(([k, p]) =>
     [k, { rate_label: p.rate.label(), rate: p.rate.amount.toString(), unit: p.rate.perUnit,
@@ -167,8 +200,13 @@ routes.push(
   ["GET", /^\/api\/bills\/(\d+)$/, (m) => {
     const b = store.getBill(VENDOR, Number(m[1]));
     if (!b) throw new HttpError(404, "no such bill");
-    return { id: b.id, day: b.day, time: istTime(b.confirmedAt), payments: b.payments,
+    return { id: b.id, day: b.day, time: istTime(b.confirmedAt), payments: b.payments, status: b.status,
       customer: b.customerId ? store.getCustomer(VENDOR, b.customerId)?.name || null : null, bill: serializeBill(b.bill) };
+  }],
+  ["POST", /^\/api\/bills\/(\d+)\/void$/, (m) => {
+    const b = store.voidBill(VENDOR, Number(m[1]));
+    if (!b) throw new HttpError(404, "no such saved bill");
+    return { ok: true, id: b.id };
   }],
   ["POST", /^\/api\/customers\/(c\d+)\/payout$/, (m, b) => {
     if (!store.getCustomer(VENDOR, m[1])) throw new HttpError(404, "no such supplier");
@@ -337,7 +375,10 @@ function resolveNewItems(understood) {
 }
 
 function combine(results) {
-  const last = results[results.length - 1];
+  // "save it, next customer": the saved bill is what the screen must show (receipt, learning)
+  const saved = results.find((r) => r.intent === "confirm" && r.ok && r.saved_bill_id);
+  const last = saved ? { ...results[results.length - 1], intent: "confirm", saved_bill_id: saved.saved_bill_id,
+    payments: saved.payments, customer: saved.customer, bill: saved.bill } : results[results.length - 1];
   const join = (f) => results.map(f).filter(Boolean).join(" ");
   return { ...last, en: join((r) => r.en), te: join((r) => r.te), ok: results.every((r) => r.ok),
     short_en: results.length > 1 ? join((r) => r.short_en || r.en) : last.short_en,

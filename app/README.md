@@ -44,7 +44,7 @@ listens only while your finger is down.
 
 ## Screens
 
-Bottom bar: **Bill** (the open bill) · **Old bills** (every saved bill: search, period and payment filters) · mic ·
+Bottom bar: **Calculator** (the open bill; when empty, today's sales, bills and credit to collect) · **Bills** (every saved bill: search, period and payment filters; open one to share or cancel it) · mic ·
 **Credit** (customers and suppliers) · **Items** (items, prices, stock analysis). Reports & analytics, shop, payments,
 GST, Sarvam AI, login & PIN, data & backup, privacy and help are in **Settings**. On first start the app creates an
 on-phone account (name, phone, shop, 4-digit PIN); later starts ask for the PIN.
@@ -63,7 +63,7 @@ reads the steps.
 | **Items** → an item | selling price, **stock**, **cost price**, low-stock alert, "+ Stock came in" (with supplier, on credit), GST rate, barcode |
 | **Credit** tab | Customers (what they owe you, due dates, reminders, statements) and **Suppliers** (what you owe them, payments) |
 | **UPI** button | with your UPI ID in Settings: a QR with the exact bill amount; tap "Received · Save" once your UPI app shows the money. The app cannot see the payment itself. |
-| Bill → **Share bill image** | a clean bill picture (with GST lines if on, and a UPI QR for any amount due) for WhatsApp |
+| After saving → **Send bill #N**, or Bills → a bill → **Share bill image** | a clean bill picture (with GST lines if on, and a UPI QR for any amount due) for WhatsApp |
 | Settings | UPI ID, GST (prices include GST; rate per item), app lock PIN, hands-free mode |
 
 | Reports → **Explain profit & loss** | a P&L statement (sales, discounts, cost of goods, profit on goods, each expense, net) and the reasons in plain Telugu/English: why a loss, what pushed profit up or down against the period before, items sold below cost, sales missing a cost price. Voice: "ఈ వారం లాభం ఎలా వచ్చింది", "నష్టం ఎందుకు" |
@@ -139,7 +139,7 @@ Bills, the customer's account and sales, but has no item breakdown, so it adds n
 
 ## Missing prices, follow-up questions and the voice log
 
-- An item said without a saved price ("2 kilo green chilli") waits on the bill, marked **Rate?**, with a box to type
+- An item said without a saved price ("2 kilo green chilli") waits on the bill, marked **Rate per kg?** (or per packet…), with a box to type
   it. The app says the total and then the question ("Green chilli, 2 kg: what is the rate?"). After a spoken command,
   the mic opens again for the answer. "80" fills the line and saves the price for next time.
 - After any question or "didn't understand" reply, the mic reopens automatically (at most 3 times in a row).
@@ -216,14 +216,14 @@ from the repository root. To change the icon: `uv run --with pillow python scrip
 ## Privacy and data
 
 - Bills, prices and the notebook stay **on the phone** (app storage). Uninstalling the app
-  deletes them, so use **Settings → Copy backup** now and then.
+  deletes them, so use **Settings → Data & backup → Save backup file** now and then (it opens the share sheet: keep it in Google Drive or WhatsApp).
 - The Sarvam key is stored only on the phone. Audio clips and reply text go to Sarvam
   only when the key is set and the phone is online.
-- Anyone holding the phone can use the app (no PIN yet).
+- A 4-digit PIN locks the app (after 5 wrong tries it makes you wait). The PIN only locks the screen: the data on the phone is not encrypted.
 
 ## Status
 
-- **Tested:** the on-device engine passes all 85 cases; the screens were run in Chromium
+- **Tested:** 185 automated tests (including the 95 shared cases and a check that every catalog item's price can be set by voice) and a 237-sentence shop-day voice suite (229 pass); the screens were run in Chromium the screens were run in Chromium
   (the engine behind Android's WebView) at phone size, including a full order, correction,
   confirm and notebook flow **with the network switched off**, and data surviving a
   restart; the APK builds, and its manifest includes the microphone permission.

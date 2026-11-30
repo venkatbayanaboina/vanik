@@ -69,7 +69,7 @@ test("customer pays later, dues go down; dues query", () => {
   const q = bot.handle("Ramesh baaki entha");
   assert.match(q.en, /Ramesh owes ₹15/);
   const all = bot.handle("dues");
-  assert.match(all.en, /1 customer owe ₹15/);
+  assert.match(all.en, /1 customer owes ₹15/);
 });
 
 test("a plain UPI save still works, and sales split by mode", () => {

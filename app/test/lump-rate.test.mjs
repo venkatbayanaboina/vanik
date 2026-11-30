@@ -97,3 +97,15 @@ test("AI path: a 'total' with no quantity is the rate", async () => {
   await say("add the potato rate to 50");
   assert.equal((await localApi("/api/prices")).potato.rate, "50");
 });
+
+test("a wrong saved bill can be cancelled: sales, credit and stock go back", async () => {
+  await localApi("/api/stock/tomato", { method: "PUT", body: JSON.stringify({ qty: "10" }) }).catch(() => {});
+  const r = await say("tomato 2 kilo 40");
+  const saved = await say("Ramesh peru meeda");
+  assert.equal(saved.intent, "confirm", saved.reply.en);
+  assert.equal(Number(await owes("Ramesh")), 80);
+  await localApi(`/api/bills/${saved.saved_bill_id}/void`, { method: "POST" });
+  assert.equal(Number(await owes("Ramesh")), 0);
+  assert.equal((await say("today's total")).reply.en.includes("80"), false);
+  assert.equal((await localApi(`/api/bills/${saved.saved_bill_id}`)).status, "VOIDED");
+});

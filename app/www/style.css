@@ -93,7 +93,7 @@ svg { display: block; }
   background: var(--glass);
   backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4);
 }
-.mark {
+.mark { flex: none;
   width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center;
   background: var(--gold-grad); color: var(--gold-ink); font-weight: 700; font-size: 18px;
   box-shadow: 0 6px 18px rgba(217, 183, 126, 0.25);
@@ -351,6 +351,7 @@ main { padding: 0 18px calc(env(safe-area-inset-bottom) + 220px); max-width: 560
 
 /* ------------------------------------------------------------------ notebook */
 .daybar { display: flex; justify-content: center; margin-top: 8px; }
+.pill.mixed { background: rgba(139, 92, 246, .14); color: #8b5cf6; }
 .split { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 18px 6px 10px; background: var(--surface-2); gap: 2px; }
 .split i { display: block; transition: flex-grow .8s var(--ease); }
 .legend { display: flex; justify-content: center; gap: 18px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
@@ -743,3 +744,24 @@ b.due { color: var(--amber); } b.settled { color: var(--green); }
 .vlog-top .engine { margin-left: auto; }
 .vlog q { display: block; font-weight: 600; margin: 6px 0 4px; quotes: "“" "”"; }
 .vlog p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.4; }
+
+/* v1.6: room for the pay bar + dock under the last line; Telugu headings never letter-spaced */
+#view-bill #lines { padding-bottom: 150px; }
+html[lang="te"] .eyebrow, html[lang="te"] .set-h, :lang(te) .eyebrow { letter-spacing: 0; text-transform: none; }
+.send-last { display: inline-flex; align-items: center; gap: 8px; margin: 10px auto 0; padding: 10px 16px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--hairline); font-weight: 600; font-size: 14.5px; color: var(--text); }
+#warnings:has(.send-last) { display: flex; justify-content: center; }
+
+.today-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; max-width: 420px; margin: 22px auto 0; }
+.today-strip .ts { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 12px 6px; border-radius: 16px;
+  background: var(--surface); border: 1px solid var(--hairline); min-width: 0; }
+.today-strip b { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.today-strip span { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* v1.6: the today strip clears the floating mic; the waiting card puts the price box on its own row */
+#view-bill .empty { padding-bottom: 150px; }
+.line.waiting .line-body { flex-wrap: wrap; row-gap: 10px; }
+.line.waiting .line-main { flex: 1 1 0; min-width: 0; }
+.line.waiting .rate-in { flex: 1 0 100%; justify-content: flex-end; }
+.line.waiting .rate-in input { width: 110px; }
+#view-bill .empty { padding-top: 5vh; }
+.line.waiting .rate-in .btn { flex: none; width: 48px; padding: 0; }

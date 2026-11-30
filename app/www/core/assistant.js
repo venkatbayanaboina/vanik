@@ -432,7 +432,7 @@ export class Assistant {
     if (cmd.intent === "purchase") return this._purchase(vendor, cmd, lang);
     if (cmd.intent === "stock") return this._stock(vendor, cmd.query, lang);
     if (cmd.intent === "navigate") {
-      const names = { book: ["Reports", "రిపోర్ట్"], prices: ["Items", "సరుకులు"], stock: ["Stock", "స్టాక్"], khata: ["Credit", "అప్పులు"], settings: ["Settings", "సెట్టింగ్స్"] }[cmd.page] || ["", ""];
+      const names = { bill: ["Bill", "బిల్లు"], book: ["Reports", "రిపోర్ట్"], prices: ["Items", "సరుకులు"], stock: ["Stock", "స్టాక్"], khata: ["Credit", "అప్పులు"], settings: ["Settings", "సెట్టింగ్స్"] }[cmd.page] || ["", ""];
       return reply("navigate", `Opening ${names[0]}.`, `${names[1]} తెరుస్తున్నాను.`, lang, { query: { kind: "navigate", page: cmd.page, period: cmd.period || null } });
     }
     if (cmd.intent === "expense") return this._expense(vendor, cmd, lang);
@@ -473,17 +473,39 @@ export class Assistant {
     if (cmd.intent === "remove") return this._remove(vendor, cmd.removed, lang);
     if (cmd.intent === "read_bill") return this._readBill(vendor, lang);
     if (cmd.intent === "price_only" && cmd.barePrice !== null) {
+      const waiting = (this.store.getSession(vendor).awaiting_rate || []).length;
+      const last = this._lastItem(vendor);
+      // "rate 35" with nothing waiting: the line just said
+      if (!waiting && last) {
+        return this._order(vendor, { ...cmd, intent: "price_only", rateWord: true,
+          lines: [{ item: last, qty: null, unit: null, price: cmd.barePrice, priceUnit: cmd.barePriceUnit, pricePerQty: F(1), priceIsTotal: false, bares: [] }] }, lang);
+      }
       return this._answerRate(vendor, cmd.barePrice, cmd.barePriceUnit, lang);
+    }
+    if (cmd.intent === "followup") {
+      const last = this._lastItem(vendor);
+      if (!last) return reply("unknown", "Which item?", "ఏ సరుకు?", lang, { ok: false });
+      const line = { ...cmd.line, item: last, bares: [] };
+      return this._order(vendor, { ...cmd, intent: line.qty === null ? "price_only" : "order", lines: [line], unresolved: [],
+        rateWord: cmd.rateWord || line.qty === null }, lang);
     }
     if ((cmd.intent === "order" || cmd.intent === "price_only") && cmd.lines.length) {
       return this._order(vendor, cmd, lang);
     }
     const msg = cmd.unresolved.join(" ") || "Sorry, I could not understand that.";
-    return reply("unknown", `${msg} Example: 'tomato 2 kilo, kilo 40'.`,
+    return reply("unknown", /Try:|Example:/.test(msg) ? msg : `${msg} Example: 'tomato 2 kilo, kilo 40'.`,
       "క్షమించండి, అర్థం కాలేదు. ఉదాహరణ: 'టమాట రెండు కిలో, కిలో 40'.", lang, { ok: false });
   }
 
   // ------------------------------------------------------------------ orders
+
+  /** The item a follow-up ("kaadu 2 kilo", "inka ara kilo") is about: the last one said, if still on the bill. */
+  _lastItem(vendor) {
+    const draft = this.store.loadDraft(vendor);
+    const last = this.store.getSession(vendor).last_item;
+    if (last && draft.find(last)) return last;
+    return draft.lines.length ? draft.lines[draft.lines.length - 1].item : null;
+  }
 
   _rateFor(line) {
     if (line.price === null) return null;
@@ -506,10 +528,28 @@ export class Assistant {
     let unclear = false;
     const dropAwaiting = (key) => { awaiting = awaiting.filter((a) => a.item !== key); };
 
+    let lastItem = session.last_item || null;
     for (const pl of cmd.lines) {
       const item = ITEMS_BY_KEY[pl.item];
-      let rate = this._rateFor(pl);
+      lastItem = pl.item;
       const existing = draft.find(pl.item);
+      // a total with no quantity (from the AI): that much worth at the saved price, else it is the price
+      if (pl.qty === null && pl.priceIsTotal && pl.price !== null) {
+        const saved = this.store.getPrice(vendor, pl.item)?.rate;
+        if (saved) Object.assign(pl, { qty: pl.price.div(saved.amount).mul(saved.perQty), unit: saved.perUnit, price: null, priceIsTotal: false });
+        else pl.priceIsTotal = false;
+      }
+      // "tomato 100 rupees ki", "50 rupees kothimeera": that much worth at the saved price,
+      // not a new price (a rate word, or a price close to the saved one, still means a price)
+      if (pl.qty === null && pl.price !== null && !pl.priceIsTotal && !cmd.rateWord && cmd.rupeeWord) {
+        const saved = this.store.getPrice(vendor, pl.item)?.rate;
+        const ratio = saved ? Number(pl.price.div(saved.amount).toString()) : null;
+        if (saved && (cmd.worthWord || ratio > 2 || ratio < 0.5)) {
+          const qty = pl.price.div(saved.amount).mul(saved.perQty);
+          Object.assign(pl, { qty, unit: saved.perUnit, price: null, priceIsTotal: false });
+        }
+      }
+      let rate = this._rateFor(pl);
 
       if (pl.qty === null) {
         if (rate === null) {
@@ -518,7 +558,8 @@ export class Assistant {
           unclear = true;
           continue;
         }
-        this.store.setPrice(vendor, pl.item, rate);
+        // a price said for a line on the bill is for this customer; "rate"/"dhara" makes it the shop's price
+        if (!existing || cmd.rateWord) this.store.setPrice(vendor, pl.item, rate);
         const pending = awaiting.find((a) => a.item === pl.item);
         if (!existing && pending) {
           const waiting = new Line(pl.item, F(pending.qty), pending.unit, rate, "spoken");
@@ -561,6 +602,19 @@ export class Assistant {
         // language model can say which per line (pl.change).
         let mode = pl.change || (cmd.correction ? "set" : cmd.reduce ? "reduce" : "add");
         if (mode !== "set" && !convertible(unit, existing.unit)) mode = "set";
+        // "milk 2 packets" after milk was billed per litre: the litre price can't price packets.
+        // Use a saved packet price, or take the line off and ask for one; never keep a line that can't be priced.
+        if (rate === null && !convertible(unit, existing.rate.perUnit)) {
+          const saved = this.store.getPrice(vendor, pl.item);
+          if (saved && convertible(unit, saved.rate.perUnit)) rate = saved.rate;
+          else {
+            draft.lines = draft.lines.filter((l) => l !== existing);
+            dropAwaiting(pl.item);
+            awaiting.push({ item: pl.item, qty: qty.toString(), unit });
+            continue;
+          }
+        }
+        const before = { qty: existing.qty, unit: existing.unit, rate: existing.rate, rateSource: existing.rateSource };
         if (mode === "reduce") {
           const [, cutBase] = toBase(qty, unit);
           const [, one] = toBase(F(1), existing.unit);
@@ -587,7 +641,8 @@ export class Assistant {
         let amount;
         try { amount = existing.amount; } catch (e) {
           if (!(e instanceof BillingError)) throw e;
-          notes.push(`${item.english}: ${e.message}`);
+          Object.assign(existing, before); // put the line back as it was
+          notes.push(`${item.english}: not changed (${e.message}).`);
           continue;
         }
         en.push(`${verbEn} ${item.english}: ${describeQty(existing.qty, existing.unit)} at ${existing.rate.label()} = ₹${fmtMoney(amount)}.`);
@@ -629,7 +684,7 @@ export class Assistant {
     }
 
     this.store.saveDraft(vendor, draft);
-    this.store.setSession(vendor, { ...session, awaiting_rate: awaiting });
+    this.store.setSession(vendor, { ...session, awaiting_rate: awaiting, last_item: lastItem });
     const r = this._withTotal(draft, en, te, notes, awaiting, lang, cmd.intent);
     r.ok = r.ok && !unclear;
     return r;
@@ -775,15 +830,22 @@ export class Assistant {
   }
 
   _save(vendor, { payments = [], rest = null, customer = null, explicit = false }, lang) {
-    const session = this.store.getSession(vendor);
+    let session = this.store.getSession(vendor);
     const awaiting = session.awaiting_rate || [];
-    if (awaiting.length) {
+    const draftNow = this.store.loadDraft(vendor);
+    if (awaiting.length && !draftNow.lines.length) {
       return reply("confirm", `I still need the rate for ${awaiting.map((a) => enName(a.item)).join(", ")}.`,
         `${teName(awaiting[0].item)} ధర ఇంకా చెప్పలేదు.`, lang, { ok: false });
     }
-    const draft = this.store.loadDraft(vendor);
+    const skipped = awaiting.map((a) => a.item);
+    if (skipped.length) { session = { ...session, awaiting_rate: [] }; this.store.setSession(vendor, session); }
+    const draft = draftNow;
     if (!draft.lines.length) return reply("confirm", "There is no open bill to save.", "సేవ్ చేయడానికి బిల్లు లేదు.", lang, { ok: false });
     const payable = draft.payable;
+    payments = payments.map((p) => {
+      const amt = F(String(p.amount));
+      return amt.gt(0) && amt.lt(1) ? { ...p, amount: fmtMoney(payable.mul(amt)) } : p;
+    });
     const paid = payments.reduce((a, p) => a.add(F(String(p.amount))), F(0));
     if (paid.gt(payable)) {
       return reply("confirm", `₹${fmtMoney(paid)} is more than the bill (₹${fmtMoney(payable)}). Please say it again.`,
@@ -794,7 +856,7 @@ export class Assistant {
     let restMode = rest;
     if (left.gt(0) && !restMode) {
       if (customer && parts.length) restMode = "credit"; // "Ramesh paid 200 by UPI": the rest is on his account
-      else if (!parts.length) restMode = "cash";
+      else if (!parts.length) restMode = customer ? "credit" : "cash"; // "Ramesh peru meeda": on his account
       else {
         this.store.setSession(vendor, { ...session, pending_save: { payments, rest, customer, need: "rest" } });
         return reply("ask", `₹${fmtMoney(paid)} received. How is the remaining ₹${fmtMoney(left)} paid: cash, UPI or credit?`,
@@ -827,7 +889,11 @@ export class Assistant {
       en += ` ${teToLatin(who.name)} now owes ₹${fmtMoney(owes)}.`;
       te += ` ${who.name} మొత్తం బాకీ ${fmtMoney(owes)} రూపాయలు.`;
     }
-    const notes = explicit ? [] : ["Saved as a cash sale. Say 'UPI' or 'credit' to record another payment mode."];
+    const notes = explicit || customer ? [] : ["Saved as a cash sale. Say 'UPI' or 'credit' to record another payment mode."];
+    if (skipped.length) {
+      en += ` Saved without ${skipped.map(enName).join(", ")} (no price).`;
+      te += ` ${skipped.map(teName).join(", ")} ధర లేదు, లేకుండా సేవ్ చేశాను.`;
+    }
     return reply("confirm", en, te, lang, { bill: serializeBill(saved.bill), notes, saved_bill_id: saved.id,
       payments: merged.map((m) => ({ mode: m.mode, amount: fmtMoney(m.amount) })), customer: who?.name || null });
   }
@@ -950,7 +1016,9 @@ export class Assistant {
       const who = this.store.customerByName(vendor, name, false);
       if (who) {
         const owes = this.store.balance(vendor, who.id);
-        return reply("query", `${teToLatin(who.name)} owes ₹${fmtMoney(owes)}.`, `${who.name} బాకీ ${fmtMoney(owes)} రూపాయలు.`, lang,
+        const en = owes.lt(0) ? `${teToLatin(who.name)} has ₹${fmtMoney(F(0).sub(owes))} paid in advance.` : `${teToLatin(who.name)} owes ₹${fmtMoney(owes)}.`;
+        const te = owes.lt(0) ? `${who.name} ${fmtMoney(F(0).sub(owes))} రూపాయలు ముందే ఇచ్చారు.` : `${who.name} బాకీ ${fmtMoney(owes)} రూపాయలు.`;
+        return reply("query", en, te, lang,
           { query: { kind: "due", customer: who.name, id: who.id, balance: fmtMoney(owes) } });
       }
     }
@@ -959,7 +1027,7 @@ export class Assistant {
     const total = dues.reduce((a, d) => a.add(d.balance), F(0));
     const top = dues.slice(0, 5);
     return reply("query",
-      `${plural(dues.length, "customer")} owe ₹${fmtMoney(total)}: ${top.map((d) => `${teToLatin(d.customer.name)} ₹${fmtMoney(d.balance)}`).join(", ")}.`,
+      `${plural(dues.length, "customer")} ${dues.length === 1 ? "owes" : "owe"} ₹${fmtMoney(total)}: ${top.map((d) => `${teToLatin(d.customer.name)} ₹${fmtMoney(d.balance)}`).join(", ")}.`,
       `${dues.length} మంది బాకీ, మొత్తం ${fmtMoney(total)} రూపాయలు: ${top.map((d) => `${d.customer.name} ${fmtMoney(d.balance)}`).join(", ")}.`,
       lang, { query: { kind: "due" } });
   }
@@ -969,8 +1037,24 @@ export class Assistant {
   _query(vendor, q, lang) {
     const day = q.day === "yesterday" ? addDays(this.store.today(), -1) : this.store.today();
     const summary = salesSummary(this.store, vendor, day);
-    const dayEn = q.day === "today" ? "today" : "yesterday";
-    const dayTe = q.day === "today" ? "ఈరోజు" : "నిన్న";
+    const dayEn = q.day === "yesterday" ? "yesterday" : "today";
+    const dayTe = q.day === "yesterday" ? "నిన్న" : "ఈరోజు";
+    if (q.kind === "expenses") {
+      const list = this.store.expenses(vendor).filter((e) => !e.deletedAt && (e.day || String(e.at || "").slice(0, 10)) === day);
+      const sum = list.reduce((a, e) => a.add(F(e.amount)), F(0));
+      return reply("query", list.length ? `Expenses ${dayEn}: ₹${fmtMoney(sum)} (${list.map((e) => `${e.note || e.category} ₹${fmtMoney(F(e.amount))}`).join(", ")}).` : `No expenses ${dayEn}.`,
+        list.length ? `${dayTe} ఖర్చులు ${fmtMoney(sum)} రూపాయలు.` : `${dayTe} ఖర్చులు లేవు.`, lang, { query: { kind: "expenses", day } });
+    }
+    if (q.kind === "customers") {
+      const named = new Set(summary.list.map((b) => b.customer).filter(Boolean));
+      return reply("query", `${capitalize(dayEn)}: ${plural(summary.bills, "bill")}${named.size ? `, ${plural(named.size, "named customer")}` : ""}.`,
+        `${dayTe} ${teBills(summary.bills)}.`, lang, { query: summary });
+    }
+    if (q.mode) {
+      const got = summary.by_payment[q.mode] || "0";
+      const modeEn = PAYMENT_EN[q.mode] || q.mode;
+      return reply("query", `${capitalize(dayEn)} by ${modeEn}: ₹${got}.`, `${dayTe} ${PAYMENT_TE[q.mode] || q.mode} ${got} రూపాయలు.`, lang, { query: summary });
+    }
     if (summary.bills === 0) return reply("query", `No sales saved ${dayEn} yet.`, `${dayTe} అమ్మకాలు లేవు.`, lang, { query: summary });
     if (q.kind === "item" && q.item) {
       const row = summary.items[q.item];

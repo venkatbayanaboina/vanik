@@ -7,7 +7,7 @@ import { Bill, Line, Rate, toBase } from "./billing.js";
 import { F, ZERO } from "./frac.js";
 
 const IST_MS = 5.5 * 3600 * 1000;
-const MAX_LOG = 500;
+const MAX_LOG = 150;
 
 export const istDate = (d) => new Date(d.getTime() + IST_MS).toISOString().slice(0, 10);
 export const istTime = (d) => new Date(d.getTime() + IST_MS).toISOString().slice(11, 16);
@@ -48,6 +48,10 @@ export class MemoryStorage {
   removeItem(k) { this.map.delete(k); }
 }
 
+export class StoreError extends Error {
+  constructor(message, code = "store") { super(message); this.code = code; }
+}
+
 const empty = () => ({ version: 1, nextBillId: 1, draft: null, bills: [], prices: {}, session: {}, log: [] });
 
 export class Store {
@@ -62,18 +66,41 @@ export class Store {
   _key(vendor) { return `mandimate:v1:${vendor}`; }
 
   _read(vendor) {
-    try {
-      const raw = this.storage.getItem(this._key(vendor));
-      const data = raw ? JSON.parse(raw) : null;
-      // a backup or an older version may lack some parts: start those empty
-      return data && typeof data === "object" ? { ...empty(), ...data } : empty();
-    } catch {
+    const key = this._key(vendor);
+    let raw;
+    try { raw = this.storage.getItem(key); } catch { return empty(); }
+    if (!raw) return empty();
+    // parsing months of bills on every call is slow on a cheap phone: keep the last one parsed
+    if (this._cache?.key === key && this._cache.raw === raw) return this._cache.data;
+    let data;
+    try { data = JSON.parse(raw); } catch {
+      // never turn damaged data into an empty notebook and save over it: keep a copy, stop writing
+      if (!this.damaged) {
+        this.damaged = true;
+        try { this.storage.setItem(`${key}:damaged-${Date.now()}`, raw); } catch { /* storage full */ }
+      }
       return empty();
     }
+    // a backup or an older version may lack some parts: start those empty
+    data = data && typeof data === "object" ? { ...empty(), ...data } : empty();
+    this._cache = { key, raw, data };
+    return data;
   }
 
   _write(vendor, data) {
-    this.storage.setItem(this._key(vendor), JSON.stringify(data));
+    if (this.damaged) throw new StoreError("The saved data is damaged. Nothing was changed. Restore a backup in Settings → Data.");
+    const key = this._key(vendor);
+    const raw = JSON.stringify(data);
+    try {
+      this.storage.setItem(key, raw);
+    } catch (e) {
+      this._cache = null;
+      if (e && (e.name === "QuotaExceededError" || /quota/i.test(String(e.message)))) {
+        throw new StoreError("The app's storage on this phone is full. Save a backup (Settings → Data), then clear old data.", "full");
+      }
+      throw e;
+    }
+    this._cache = { key, raw, data };
   }
 
   // ------------------------------------------------------------- draft bill
@@ -169,6 +196,29 @@ export class Store {
   recentBills(vendor, limit = 50) {
     return this._read(vendor).bills.filter((b) => b.status === "CONFIRMED")
       .slice(-limit).reverse().map((b) => this._saved(b));
+  }
+
+  /**
+   * Cancels a saved bill (wrong customer, wrong amount): it leaves sales and reports, its
+   * credit is taken off the customer's account and its stock goes back. Kept, marked VOIDED.
+   */
+  voidBill(vendor, id) {
+    const data = this._read(vendor);
+    const b = data.bills.find((x) => x.id === id && x.status === "CONFIRMED");
+    if (!b) return null;
+    const now = this.now();
+    b.status = "VOIDED";
+    b.voidedAt = now.toISOString();
+    for (const e of (data.ledger || []).filter((x) => x.billId === id && x.kind === "credit")) {
+      data.ledger.push({ at: now.toISOString(), customerId: e.customerId, kind: "void", amount: e.amount, billId: id });
+    }
+    for (const l of b.lines.map(Line.fromJSON)) {
+      const [dimension, base] = toBase(l.qty, l.unit);
+      const st = (data.stock || {})[l.item];
+      if (st && st.dimension === dimension) st.qty = F(st.qty).add(base).toString();
+    }
+    this._write(vendor, data);
+    return this._saved(b);
   }
 
   getBill(vendor, id) {
@@ -374,11 +424,16 @@ export class Store {
 
   /** Replaces everything with a backup made by exportAll(). */
   importAll(vendor, data) {
-    if (!data || typeof data !== "object" || !Array.isArray(data.bills)) throw new Error("not a MandiMate backup");
+    const ok = data && typeof data === "object" && Array.isArray(data.bills)
+      && data.bills.every((b) => b && typeof b === "object" && b.id != null && Array.isArray(b.lines || []) && (b.status !== "CONFIRMED" || Array.isArray(b.lines)));
+    if (!ok) throw new Error("not a MandiMate backup");
+    // the data before the restore is kept once, in case the wrong file was chosen
+    try { const before = this.storage.getItem(this._key(vendor)); if (before) this.storage.setItem(`${this._key(vendor)}:pre-restore`, before); } catch { /* full */ }
+    this.damaged = false;
     this._write(vendor, { ...empty(), ...data });
   }
 
-  eraseAll(vendor) { this.storage.removeItem(this._key(vendor)); }
+  eraseAll(vendor) { this._cache = null; this.damaged = false; this.storage.removeItem(this._key(vendor)); }
 
   // ------------------------------------------------------------- vendor's vegetables
 

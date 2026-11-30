@@ -1,6 +1,6 @@
 {
   "name": "mandimate-app",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "description": "MandiMate Android app: voice billing that works offline on the phone",
   "type": "module",
@@ -15,6 +15,8 @@
     "@capacitor/android": "8.6.3",
     "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.6.3",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/share": "8.0.3",
     "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {

@@ -45,15 +45,27 @@ function friendly(status, code) {
   return "The speech service had a problem.";
 }
 
-async function sarvamFetch(path, init) {
+// every Sarvam call in flight, so a mic tap, Back or leaving the app can cancel them
+const inFlight = new Set();
+export function cancelVoiceCalls() { for (const c of inFlight) c.abort(); inFlight.clear(); }
+
+async function sarvamFetch(path, init, timeoutMs = 12000) {
   let resp;
+  const ctl = new AbortController();
+  inFlight.add(ctl);
+  // a dead 3G link or Wi-Fi without internet never answers: give up instead of "thinking" forever
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     resp = await fetch(`${SARVAM}${path}`, {
       ...init,
+      signal: ctl.signal,
       headers: { "api-subscription-key": sarvamKey(), ...(init.headers || {}) },
     });
   } catch {
-    throw new VoiceError("Could not reach the speech service. Check the internet, or type.", "network");
+    throw new VoiceError(ctl.signal.aborted ? "The speech service took too long. Check the internet, or type." : "Could not reach the speech service. Check the internet, or type.", "network");
+  } finally {
+    clearTimeout(timer);
+    inFlight.delete(ctl);
   }
   if (!resp.ok) {
     let code = "";
@@ -164,7 +176,7 @@ export function encodeWav(chunks, length, rate, target = 16000) {
 }
 
 const ttsCache = new Map();
-export async function sarvamSpeak(text, lang) {
+export async function sarvamSpeak(text, lang, stillWanted = () => true) {
   const key = `${lang}|${text}`;
   if (!ttsCache.has(key)) {
     const body = await sarvamFetch("/text-to-speech", {
@@ -180,12 +192,14 @@ export async function sarvamSpeak(text, lang) {
         pace: 1.05,
         enable_preprocessing: true,
       }),
-    });
+    }, 7000);
     const audio = body.audios?.[0];
     if (!audio) throw new VoiceError("The voice reply failed.");
     ttsCache.set(key, `data:audio/mpeg;base64,${audio}`);
-    if (ttsCache.size > 100) ttsCache.delete(ttsCache.keys().next().value);
+    if (ttsCache.size > 20) ttsCache.delete(ttsCache.keys().next().value);
   }
+  // the reply came back late and the shopkeeper is already talking: don't play it into the mic
+  if (!stillWanted()) return null;
   const player = new Audio(ttsCache.get(key));
   await player.play();
   return player;

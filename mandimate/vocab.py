@@ -87,6 +87,7 @@ ITEMS: tuple[Item, ...] = (
             "potatoes",
             "aloo",
             "alu",
+            "aalu",
             "aalugadda",
             "alugadda",
             "bangaladumpa",
@@ -257,6 +258,8 @@ ITEMS: tuple[Item, ...] = (
             "కీరా",
             "కీర దోసకాయ",
             "keera",
+            "కీర దోస",
+            "keera dosa",
         ),
     ),
     Item(
@@ -935,6 +938,9 @@ UNIT_WORDS: dict[str, Unit] = {
 }
 
 RUPEE_WORDS = {
+    "రూపాయల",
+    "rupayala",
+    "rupaayala",
     "rupees",
     "rupee",
     "rs",
@@ -957,6 +963,11 @@ TOTAL_WORDS = {"total", "mottham", "motham", "మొత్తం", "altogether"}
 # --- intents ----------------------------------------------------------------------
 
 CORRECTION_WORDS = {
+    "no",
+    "not",
+    "wrong",
+    "thappu",
+    "తప్పు",
     "change",
     "make",
     "correct",
@@ -1011,6 +1022,13 @@ ADD_MORE_WORDS = {
 }
 # stock, expenses and analysis (phone app)
 PURCHASE_WORDS = {
+    "came",
+    "arrived",
+    "delivered",
+    "got in",
+    "vachhindi",
+    "vacchindi",
+    "vacchayi",
     "vachindi",
     "vachayi",
     "vachchindi",
@@ -1073,6 +1091,17 @@ ANTE_WORDS = {"ante", "అంటే", "means", "meaning", "anagaa", "అనగ�
 
 # how-to questions and stock edits by voice (phone app)
 HELP_WORDS = {
+    "ela",
+    "elaa",
+    "ఎలా",
+    "rayali",
+    "raayali",
+    "రాయాలి",
+    "ivvali",
+    "ఇవ్వాలి",
+    "chudali",
+    "చూడాలి",
+    "teeyali",
     "help",
     "సహాయం",
     "sahayam",
@@ -1124,6 +1153,9 @@ NEXT_WORDS = {
 }
 # a customer paid everything: "Gautam khata mottham teeseyi", "గౌతమ్ మొత్తం కట్టాడు"
 SETTLE_WORDS = {
+    "everything",
+    "fully",
+    "whole",
     "settle",
     "settled",
     "clear",
@@ -1219,6 +1251,11 @@ PRICE_ASK_WORDS = {"price", "rate", "dhara", "dara", "ధర", "రేటు", "
 
 # "one more" words: the number one is inside the word ("ఇంకో కిలో" = 1 more kilo)
 ONE_MORE_WORDS = {
+    "inkokati",
+    "inkoti",
+    "ఇంకోటి",
+    "ఇంకొకటి",
+    "one more",
     "inko",
     "inkoka",
     "ఇంకో",
@@ -1396,6 +1433,13 @@ REST_WORDS = {
     "మిగిలినది",
 }
 PAID_WORDS = {
+    "received",
+    "got",
+    "pay",
+    "paid back",
+    "teerchadu",
+    "తీర్చాడు",
+    "icchadu",
     "paid",
     "gave",
     "returned",

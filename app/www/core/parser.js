@@ -116,7 +116,8 @@ export function normalise(text) {
 }
 
 export function tokenize(text) {
-  const raw = normalise(text).split(" ").filter(Boolean);
+  // "today's", "Kumar's": the possessive is not part of the word
+  const raw = normalise(text).split(" ").filter(Boolean).map((w) => w.replace(/['’]s$/, ""));
   const out = [];
   let i = 0;
   outer: while (i < raw.length) {
@@ -329,7 +330,7 @@ export function atomsFrom(lexes) {
       } else if (at(lexes, i + 1, "RUPEE")) {
         const [price, ni] = priceTail(n, lexes, i + 2);
         out.push(price); i = ni;
-      } else if (at(lexes, i + 1, "PER") && (at(lexes, i + 2, "UNIT") || at(lexes, i + 2, "NUM"))) {
+      } else if (at(lexes, i + 1, "PER") && (at(lexes, i + 2, "UNIT") || (at(lexes, i + 2, "NUM") && !EACH.has(lexes[i + 1].raw)))) {
         const [price, ni] = priceTail(n, lexes, i + 1);
         out.push(price); i = ni;
       } else if (at(lexes, i + 1, "TOTAL")) {
@@ -479,7 +480,7 @@ const ALL_KNOWN = new Set([...Object.values(S).flatMap((set) => [...set]), ...Ob
   "వేయి", "rasko", "రాసుకో", "chudu", "చూడు", "kavali", "కావాలి", "chesadu", "చేశాడు", "naaku", "నాకు", "me", "show", "tell"]);
 
 const isNameWord = (lx) => lx.kind === "WORD" && !ALL_KNOWN.has(lx.raw) && !/^\d/.test(lx.raw) && lx.raw.length > 1;
-const titleCase = (w) => (/[a-z]/.test(w[0]) ? w[0].toUpperCase() + w.slice(1) : w);
+const titleCase = (w) => { w = w.replace(/['’]s$/, ""); return /[a-z]/.test(w[0]) ? w[0].toUpperCase() + w.slice(1) : w; };
 
 /** A customer's name in the sentence: the word before "peru"/"పేరు", after
  *  "name"/"for", or else the first word that is not a known word. */
@@ -490,7 +491,7 @@ export function nameFrom(lexes) {
     if (at > 1 && isNameWord(lexes[at - 2])) words.unshift(lexes[at - 2].raw);
     return words.map(titleCase).join(" ");
   }
-  const after = lexes.findIndex((l) => l.raw === "name" || l.raw === "for");
+  const after = lexes.findIndex((l, i) => (l.raw === "name" || l.raw === "for" || l.raw === "on") && isNameWord(lexes[i + 1] || {}));
   if (after >= 0 && isNameWord(lexes[after + 1] || {})) return titleCase(lexes[after + 1].raw);
   const first = lexes.find(isNameWord);
   return first ? titleCase(first.raw) : null;
@@ -500,13 +501,17 @@ export function nameFrom(lexes) {
 function paymentsFrom(lexes) {
   const payments = [];
   let rest = null;
+  const firstMode = lexes.findIndex((l) => l.kind === "WORD" && PAYMENT_WORDS[l.raw]);
+  const firstNum = lexes.findIndex((l) => l.kind === "NUM");
+  const numberFirst = firstNum >= 0 && firstNum < firstMode; // "50 upi 60 cash" vs "upi 50 cash 60"
   lexes.forEach((lx, i) => {
     const mode = lx.kind === "WORD" ? PAYMENT_WORDS[lx.raw] : null;
     if (!mode) return;
     const next = lexes[i + 1]?.kind === "NUM" ? lexes[i + 1] : (lexes[i + 1]?.kind === "RUPEE" && lexes[i + 2]?.kind === "NUM" ? lexes[i + 2] : null);
     const prev = lexes[i - 1]?.kind === "NUM" ? lexes[i - 1] : (lexes[i - 1]?.kind === "RUPEE" && lexes[i - 2]?.kind === "NUM" ? lexes[i - 2] : null);
-    const restNear = [lexes[i - 1], lexes[i - 2], lexes[i + 1]].some((l) => l && S.REST_WORDS.has(l.raw));
-    const num = restNear ? null : (next && !next.used ? next : (prev && !prev.used ? prev : null));
+    const restNear = [lexes[i - 1], lexes[i - 2]].some((l) => l && S.REST_WORDS.has(l.raw));
+    const [first, second] = numberFirst ? [prev, next] : [next, prev];
+    const num = restNear ? null : (first && !first.used ? first : (second && !second.used ? second : null));
     if (num) { num.used = true; payments.push({ mode, amount: num.value.toString() }); } else rest = mode;
   });
   return { payments, rest };
@@ -517,6 +522,57 @@ const command = (intent, extra = {}) => ({
   removed: [], unresolved: [], lang: "en", barePrice: null, barePriceUnit: null,
   payments: [], rest: null, customer: null, amount: null, ...extra,
 });
+
+const ARTICLES = new Set(["a", "an", "oka", "okka", "ఒక", "ఒక్క"]);
+// "10 each, 1 litre milk": "each" is per one of the line's own unit, it never takes the next quantity
+const EACH = new Set(["each", "okkokati", "okkokkati", "ఒక్కొక్కటి", "ఒక్కోటి", "piece"]);
+const POINT = new Set(["point", "పాయింట్", "dot"]);
+const NEGATION = new Set(["kaadu", "kadu", "కాదు", "no", "not", "wrong", "thappu", "తప్పు", "instead", "actually"]);
+
+/** Speech-to-text slips in numbers, fixed in place. */
+function tidyNumbers(lexes) {
+  for (let i = lexes.length - 2; i >= 0; i--) {
+    const [a, b, c] = [lexes[i], lexes[i + 1], lexes[i + 2]];
+    // "ఒక 200 రూపాయల బిల్లు", "a 500 bill": the article is not a 1
+    if (a.kind === "NUM" && ARTICLES.has(a.raw) && b.kind === "NUM") { lexes.splice(i, 1); continue; }
+    // "30 a kilo": "a" is "per", not a quantity of one
+    if (a.kind === "NUM" && !ARTICLES.has(a.raw) && b.kind === "NUM" && ARTICLES.has(b.raw) && c && c.kind === "UNIT") {
+      lexes[i + 1] = { kind: "PER", raw: b.raw };
+      continue;
+    }
+    // "one point five" -> 1.5
+    if (a.kind === "NUM" && c && c.kind === "NUM" && POINT.has(b.raw) && /^\d$/.test(c.value.toString())) {
+      lexes.splice(i, 3, { kind: "NUM", value: a.value.add(c.value.div(F(10))), raw: `${a.raw}.${c.raw}` });
+      continue;
+    }
+    // "kilo 2 40", "rate 2 50": "to" heard as "2" between a unit/rate word and a price
+    if (c && (a.kind === "RATE" || a.kind === "UNIT") && b.kind === "NUM" && b.raw === "2" && c.kind === "NUM" && c.value.gte(F(10))) {
+      lexes.splice(i + 1, 1);
+    }
+  }
+}
+
+/**
+ * "potato 3 kilo kaadu 2 kilo", "tomato 2 kaadu 3": what comes after the "no" replaces
+ * the numbers said for the last item before it. True if the sentence is a correction.
+ */
+function splitCorrection(lexes) {
+  const any = lexes.some((l) => S.CORRECTION_WORDS.has(l.raw));
+  let at = -1;
+  lexes.forEach((l, i) => { if (NEGATION.has(l.raw)) at = i; });
+  if (at < 0) return any;
+  const after = lexes.slice(at + 1);
+  if (after.some((l) => l.kind === "ITEM") || !after.some((l) => l.kind === "NUM")) {
+    lexes.splice(at, 1);
+    return true;
+  }
+  let lastItem = -1;
+  lexes.slice(0, at).forEach((l, i) => { if (l.kind === "ITEM") lastItem = i; });
+  // "no no, 2 kilo": no item before -> the follow-up applies to the line just said
+  const keep = lastItem >= 0 ? lexes.slice(0, lastItem + 1) : lexes.slice(0, at).filter((l) => !NEGATION.has(l.raw) && l.kind !== "NUM" && l.kind !== "UNIT");
+  lexes.splice(0, lexes.length, ...keep, ...after);
+  return true;
+}
 
 /** The catalog line used for a bill said as one amount (not a product). */
 export const LUMP_ITEM = "goods";
@@ -531,11 +587,34 @@ export function parse(text) {
   const lexes = lex(tokens);
   // speech-to-text writes "rate to 50" as "rate 2 50": a lone "2" right after a rate word and
   // before another number is the word "to", not a quantity (else it bills 50 kg at ₹2)
-  for (let i = lexes.length - 3; i >= 0; i--) {
-    if (lexes[i].kind === "RATE" && lexes[i + 1].kind === "NUM" && lexes[i + 1].raw === "2" && lexes[i + 2].kind === "NUM") lexes.splice(i + 1, 1);
-  }
+  tidyNumbers(lexes);
+  const correction = splitCorrection(lexes);
   const items = lexes.filter((l) => l.kind === "ITEM").map((l) => l.value);
   const numbers = lexes.filter((l) => l.kind === "NUM");
+  // a question only reads; it never saves, discounts, removes or prices anything
+  const question = hasAny(tokens, S.HOW_MUCH_WORDS) || /\?/.test(text) || tokens.some((t) => ["ela", "elaa", "ఎలా"].includes(t));
+  const day = hasAny(tokens, S.YESTERDAY_WORDS) ? "yesterday" : "today";
+  const helpish = !numbers.length && !hasAny(tokens, S.PROFIT_WORDS) && (hasAny(tokens, S.HELP_WORDS)
+    || (tokens.includes("how") && tokens.some((t) => ["do", "to", "can", "should"].includes(t)) && !tokens.some((t) => ["much", "many"].includes(t)))
+    || (tokens.includes("what") && tokens.includes("say")));
+  // "how do I add stock?", "appu ela rayali?": open the screen, point at the spot, say the steps
+  if (helpish && !(hasAny(tokens, S.HOW_MUCH_WORDS) && !tokens.includes("how") && !tokens.some((t) => ["ela", "elaa", "ఎలా"].includes(t)))) {
+    return command("help", { lang, topic: helpTopic(text) });
+  }
+  if (question && !numbers.length) {
+    // "how much cash today", "UPI entha vachindi", "cash entha undali": money in by one mode
+    if (payment && payment !== "credit" && !items.length && !hasAny(tokens, S.DUE_WORDS)) {
+      return command("query", { lang, query: { kind: "total", day, item: null, mode: payment } });
+    }
+    if (hasAny(tokens, S.EXPENSE_WORDS) && !items.length) return command("query", { lang, query: { kind: "expenses", day } });
+    if (tokens.some((t) => ["customers", "customer", "kastamarlu", "కస్టమర్లు", "కస్టమర్"].includes(t)) && !items.length) {
+      return command("query", { lang, query: { kind: "customers", day } });
+    }
+    // "how much tomato is left", "టమాట ఎంత మిగిలింది"
+    if (items.length === 1 && tokens.some((t) => ["left", "migilindi", "మిగిలింది", "milindi", "undi", "ఉంది"].includes(t))) {
+      return command("stock", { lang, query: { kind: "item", item: items[0] } });
+    }
+  }
 
   // before "cancel": "discount cancel" must not clear the bill
   if (hasAny(tokens, S.UNDO_WORDS) && !items.length && !numbers.length) return command("undo", { lang });
@@ -549,10 +628,6 @@ export function parse(text) {
     return command("price_query", { lang, item: items[0] });
   }
 
-  // "how do I add stock?", "appu ela rayali?": open the screen, point at the spot, say the steps
-  if (hasAny(tokens, S.HELP_WORDS) && !numbers.length && !hasAny(tokens, S.PROFIT_WORDS)) {
-    return command("help", { lang, topic: helpTopic(text) });
-  }
   // a bill already added up, as one amount: "Rajesh took groceries worth 500", "రాజేష్ 500 రూపాయల సరుకులు తీసుకున్నాడు"
   const shopBought = hasAny(tokens, S.SUPPLIER_WORDS) || tokens.some((t) => ["konnanu", "konna", "కొన్నాను", "కొన్నా"].includes(t));
   if (numbers.length === 1 && items.every((k) => k === LUMP_ITEM) && (items.length || hasAny(tokens, S.LUMP_WORDS))
@@ -660,8 +735,9 @@ export function parse(text) {
   }
 
   // money going out: "current bill 500 kattanu", "అద్దె 2000 ఖర్చు", "Ravi ki 1000 ichanu"
-  if (hasAny(tokens, S.EXPENSE_WORDS) && numbers.length === 1 && !items.length) {
-    const words = lexes.filter((l) => l.kind === "WORD" && !S.EXPENSE_WORDS.has(l.raw) && !has(PAYMENT_WORDS, l.raw)
+  if (hasAny(tokens, S.EXPENSE_WORDS) && numbers.length === 1 && !lexes.some((l) => l.kind === "UNIT")
+      && (!items.length || !hasAny(tokens, S.PURCHASE_WORDS))) {
+    const words = lexes.filter((l) => (l.kind === "WORD" || l.kind === "ITEM") && !S.EXPENSE_WORDS.has(l.raw) && !has(PAYMENT_WORDS, l.raw)
       && !S.FILLER_WORDS.has(l.raw) && !["ki", "ku", "కి", "కు"].includes(l.raw)).map((l) => l.raw);
     return command("expense", { lang, amount: numbers[0].value.toString(), note: words.join(" "),
       payment: payment === "upi" ? "upi" : "cash" });
@@ -686,6 +762,10 @@ export function parse(text) {
     return command("query", { lang, query: { kind: "due", customer: nameFrom(lexes) } });
   }
 
+  // "today's total", "ninna total": the day's sales, not the open bill
+  if (!items.length && !numbers.length && hasAny(tokens, S.TOTAL_WORDS) && (hasAny(tokens, S.TODAY_WORDS) || hasAny(tokens, S.YESTERDAY_WORDS))) {
+    return command("query", { lang, query: { kind: "total", day, item: null } });
+  }
   // "total entha?" / "bill malli cheppu": read the open bill back
   if (!items.length && !numbers.length && !payment && (
     (hasAny(tokens, S.HOW_MUCH_WORDS) && (hasAny(tokens, S.TOTAL_WORDS) || hasAny(tokens, S.BILL_WORDS)))
@@ -700,11 +780,16 @@ export function parse(text) {
   }
 
   if (hasAny(tokens, S.REMOVE_WORDS) && items.length && !numbers.length) {
-    return command("remove", { lang, removed: items });
+    // "tomato vaddu, onion matrame": tomato goes, onion stays (Telugu puts the verb after)
+    const at = lexes.findIndex((l) => S.REMOVE_WORDS.has(l.raw));
+    const before = lexes.slice(0, at).filter((l) => l.kind === "ITEM").map((l) => l.value);
+    const after = lexes.slice(at + 1).filter((l) => l.kind === "ITEM").map((l) => l.value);
+    return command("remove", { lang, removed: before.length ? before : after });
   }
-  if ((hasAny(tokens, S.CONFIRM_WORDS) || hasAny(tokens, S.NAME_WORDS) || (payment && !items.length)) && !items.length) {
+  if ((hasAny(tokens, S.CONFIRM_WORDS) || hasAny(tokens, S.NAME_WORDS) || (payment && !items.length)) && !items.length && !question) {
     const { payments, rest } = paymentsFrom(lexes);
-    const named = hasAny(tokens, S.NAME_WORDS) || lexes.some((l) => l.raw === "for");
+    const named = hasAny(tokens, S.NAME_WORDS) || lexes.some((l, i) => (l.raw === "for" || l.raw === "on") && isNameWord(lexes[i + 1] || {}))
+      || rest === "credit" || payments.some((p) => p.mode === "credit") || (payment === "credit" && !payments.length);
     // "Rajesh 500 credit" with no bill open: a lump sum on Rajesh (the assistant decides, it knows the bill)
     const lump = numbers.length === 1 ? { customer: nameFrom(lexes), amount: numbers[0].value.toString() } : null;
     return command("confirm", { lang, payment, payments, rest, customer: named ? nameFrom(lexes) : null, lump });
@@ -712,7 +797,6 @@ export function parse(text) {
 
   const lines = group(atomsFrom(lexes));
   lines.forEach(resolveBares);
-  const correction = hasAny(tokens, S.CORRECTION_WORDS);
   const addMore = hasAny(tokens, S.ADD_MORE_WORDS);
   const reduce = hasAny(tokens, S.REDUCE_WORDS);
   if (hasAny(tokens, S.ONE_MORE_WORDS)) { // "ఇంకో కిలో టమాట": the 1 is inside "ఇంకో"
@@ -726,9 +810,22 @@ export function parse(text) {
     .filter((l) => l.qty !== null || l.price !== null)
     .map(() => "I heard a quantity or price but not which vegetable.");
 
+  // how a lone amount was said: "tomato rate 50" (a price) vs "tomato 100 rupees ki" (that much worth)
+  const said = { rateWord: hasAny(tokens, S.RATE_WORDS), rupeeWord: lexes.some((l) => l.kind === "RUPEE"),
+    worthWord: tokens.some((t) => ["ki", "ku", "కి", "కు", "worth", "ivvu", "ఇవ్వు", "ivvandi"].includes(t)) };
   if (itemLines.length) {
     const intent = itemLines.some((l) => l.qty !== null) ? "order" : "price_only";
-    return command(intent, { lines: itemLines, correction, addMore, reduce, payment, lang, unresolved });
+    return command(intent, { lines: itemLines, correction, addMore, reduce, payment, lang, unresolved, ...said });
+  }
+  // no item named: it is about the line just said ("kaadu 2 kilo", "inka ara kilo", "ara kilo taggincu")
+  const oneMore = hasAny(tokens, S.ONE_MORE_WORDS);
+  const unknownWord = lexes.some(isNameWord); // maybe a product nobody listed yet: not a follow-up
+  if (!unknownWord && loose.length === 1 && (loose[0].qty !== null || (loose[0].price !== null && (correction || said.rateWord)))) {
+    return command("followup", { lang, line: loose[0], correction, addMore: addMore || oneMore, reduce, ...said });
+  }
+  if (!loose.length && oneMore && !numbers.length) {
+    const unitLx = lexes.find((l) => l.kind === "UNIT");
+    return command("followup", { lang, line: { ...newLine(), qty: F(1), unit: unitLx ? unitLx.value : null }, addMore: true, correction: false, reduce: false });
   }
   if (loose.length === 1 && loose[0].price !== null && loose[0].qty === null) {
     return command("price_only", { lang, barePrice: loose[0].price, barePriceUnit: loose[0].priceUnit });

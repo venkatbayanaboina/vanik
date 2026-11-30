@@ -12,6 +12,9 @@
 import { F } from "./frac.js";
 import { Unit } from "./billing.js";
 import { ITEMS, ITEMS_BY_KEY, lex, tokenize } from "./parser.js";
+import { teToLatin } from "./names.js";
+
+const hasRateWord = (text) => lex(tokenize(String(text))).some((l) => l.kind === "RATE");
 
 export const LLM_URL = "https://api.sarvam.ai/v1/chat/completions";
 export const LLM_MODEL = "sarvam-105b-conversations"; // tuned for real-time dialogue, no thinking delay
@@ -73,7 +76,7 @@ Actions (use only these):
 {"op":"save_bill","customer":"<name>"|null,"payments":[{"mode":"cash|upi|credit","amount":"<number>"}],"rest":"cash|upi|credit"|null}
    - payments = parts said WITH an amount. rest = how the remaining (or whole) amount is paid.
    - "UPI 200, rest credit" -> payments [{upi,200}], rest "credit". "all credit on Ramesh" -> customer "Ramesh", rest "credit".
-   - "save" / "done" / "ayyindi" with no mode -> rest null.
+   - "save" / "done" / "ayyindi" with no mode -> rest null. A bill written on a name with no mode ("Ramesh peru meeda") -> rest "credit".
 {"op":"lump_sum","customer":"<name>"|null,"amount":"<number>","mode":"cash|upi|credit"|null}
    a bill the shopkeeper already added up, said as ONE amount with no item list ("Rajesh took groceries worth 500",
    "రాజేష్ 500 రూపాయల సరుకులు తీసుకున్నాడు", "write 500 on Rajesh"). mode null if not said (a named customer means credit).
@@ -247,7 +250,9 @@ export function toCommands(json, text) {
     if (a.op === "set_item") {
       let qty = num(a.qty), rate = num(a.rate), rateQty = num(a.rate_qty), total = num(a.total_price);
       // a "total" with no quantity can only be the price per unit ("potato rate 50")
-      if (qty === null && rate === null && total) { rate = total; total = null; }
+      // a "total" with no quantity: "rate"/"dhara" said -> it is the price; otherwise that much
+      // worth at the saved price (the assistant works it out, or takes it as the price if none)
+      if (qty === null && rate === null && total && hasRateWord(text)) { rate = total; total = null; }
       if ([qty, rate, rateQty, total].includes(undefined)) return null;
       if (![qty, rate, rateQty, total].every(ok)) return null;
       const unit = UNITS.includes(a.unit) ? a.unit : null;
@@ -377,5 +382,19 @@ export function toCommands(json, text) {
     }
   }
   flush();
+  // a customer name must be one that was said (in any script): the model may not swap in another
+  // known customer ("రమేష్ వంద కట్టాడు" must never become Suresh)
+  if (commands.some((c) => c.customer && !nameWasSaid(c.customer, text))) return null;
+  // unsure about any part: ask, and do none of it (no half-done sentence)
+  const unclear = commands.find((c) => c.intent === "unclear");
+  if (unclear) return { commands: [unclear], lang, newItems: [] };
   return commands.length ? { commands, lang, newItems } : null;
+}
+
+const skeleton = (s) => teToLatin(String(s || "")).toLowerCase().replace(/[^a-z]/g, "").replace(/[aeiou]/g, "").replace(/(.)\1+/g, "$1");
+/** "Ramesh" said as "రమేష్", "ramesh garu", "Rameshki": compared by consonant sound. */
+export function nameWasSaid(name, text) {
+  const first = skeleton(String(name).trim().split(/\s+/)[0]);
+  if (first.length < 2) return true; // too short to check
+  return skeleton(text).includes(first.slice(0, Math.max(2, Math.min(4, first.length))));
 }

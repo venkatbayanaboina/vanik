@@ -116,7 +116,9 @@ export function analyse(store, vendor, period = "today") {
     margin: v.costed && v.revenue.gt(0) ? Math.round(Number(v.profit.mul(100).div(v.revenue).round(0).toString())) : null,
     qty_label: qtyLabel(v.qty), bills: v.bills,
   }));
-  const byRevenue = [...items].sort((a, b) => Number(b.revenue) - Number(a.revenue));
+  // a lump-sum bill ("goods worth 500") is not a product: it never ranks as a best seller
+  const products = items.filter((i) => i.item !== "goods");
+  const byRevenue = [...products].sort((a, b) => Number(b.revenue) - Number(a.revenue));
   const stock = store.stock(vendor);
   const soldKeys = new Set(Object.keys(cur.items));
   const lowStock = Object.entries(stock)
@@ -178,8 +180,8 @@ export function analyse(store, vendor, period = "today") {
     busiest_hour: cur.revenue.gt(0) ? busiest : null,
     best_day: cur.revenue.gt(0) ? bestDay : null,
     top_items: byRevenue.slice(0, 10),
-    top_by_profit: items.filter((i) => i.profit != null).sort((a, b) => Number(b.profit) - Number(a.profit)).slice(0, 5),
-    top_by_bills: [...items].sort((a, b) => b.bills - a.bills).slice(0, 5),
+    top_by_profit: products.filter((i) => i.profit != null).sort((a, b) => Number(b.profit) - Number(a.profit)).slice(0, 5),
+    top_by_bills: [...products].sort((a, b) => b.bills - a.bills).slice(0, 5),
     least_items: byRevenue.slice(-3).reverse(),
     customers: people.slice(0, 5),
     expenses_by_category: Object.fromEntries(Object.entries(cur.byCategory).map(([k, v]) => [k, money(v)])),

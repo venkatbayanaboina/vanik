@@ -7,7 +7,7 @@ import { HELP } from "./core/help.js";
 import { displayName, teToLatin } from "./core/names.js";
 import {
   VoiceError, deviceSpeak, isNative, nativeListen, nativeRecognizer, nativeStop,
-  MAX_SECONDS, installVoices, sarvamKey, startCapture, sarvamReady, sarvamSpeak, sarvamTranscribe, setSarvamKey, stopSpeaking,
+  MAX_SECONDS, cancelVoiceCalls, installVoices, sarvamKey, startCapture, sarvamReady, sarvamSpeak, sarvamTranscribe, setSarvamKey, stopSpeaking,
 } from "./voice.js";
 import { ITEMS as ALL_ITEMS, ITEMS_BY_KEY as ITEMS } from "./core/parser.js";
 import qrcode from "./vendor/qrcode.mjs";
@@ -32,7 +32,7 @@ const state = {
   voiceOn: saved("mm-voice", "1") !== "0",
   prevKeys: new Set(),
   prevAmounts: {},
-  totals: { bill: 0, book: 0, dues: 0 },
+  totals: { bill: 0, book: 0, dues: 0, hist: 0, stock: 0 },
   settings: {},
   period: "today",
   kind: "customer",
@@ -63,7 +63,7 @@ function tile(item, extra = "") {
   // one soft tint for every tile; letter tiles carry the colour in the letter itself
   el.style.setProperty("--tile", `linear-gradient(145deg, hsla(${hue},70%,55%,.22), hsla(${hue},70%,45%,.08))`);
   if (!emoji) el.style.color = `hsl(${hue},55%,${matchMedia("(prefers-color-scheme: light)").matches ? 36 : 68}%)`;
-  el.textContent = emoji || [...(ITEMS[item]?.telugu || item)][0];
+  el.textContent = emoji || [...((state.lang === "te" ? ITEMS[item]?.telugu : ITEMS[item]?.english) || item)][0].toUpperCase();
   el.setAttribute("aria-hidden", "true");
   return el;
 }
@@ -94,7 +94,7 @@ const icon = (id, cls = "") => {
 // ---------------------------------------------------------------- numbers
 const fmt = (v) => Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 function countTo(el, key, target) {
-  const from = state.totals[key];
+  const from = state.totals[key] ?? 0;
   const to = Number(target);
   state.totals[key] = to;
   if (from === to || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = fmt(target); return; }
@@ -131,6 +131,7 @@ $$(".seg [data-lang]").forEach((b) => b.addEventListener("click", () => {
   if (state.view === "khata") loadKhata();
   if (state.view === "stock") loadStock();
   if (state.view === "history") loadHistory();
+  if (state.view === "settings") openSettings();
 }));
 
 // ---------------------------------------------------------------- toast
@@ -155,6 +156,7 @@ function renderBill(bill) {
   $("#view-bill").classList.toggle("is-empty", lines.length === 0 && !waiting.length);
   $("#pay").hidden = lines.length === 0 || state.view !== "bill";
   list.replaceChildren(...lines.map((line, i) => lineCard(line, i)), ...waiting.map((a, i) => waitingCard(a, i === 0)));
+  if (waiting.length && state.view === "bill") setTimeout(() => $(".line.waiting.asking")?.scrollIntoView({ block: "center", behavior: "smooth" }), 120);
   countTo($("#total"), "bill", bill ? bill.payable : 0);
   const ro = Number(bill?.round_off || 0);
   $("#hero-sub").textContent = !lines.length ? "" : [
@@ -231,6 +233,22 @@ async function refreshBill() {
   const r = await api("/api/bill");
   state.awaiting = r.awaiting_rate || [];
   renderBill(r.bill);
+  loadToday();
+}
+
+/** Today at a glance on the empty bill screen: tap a number to open its screen. */
+async function loadToday() {
+  const el = $("#today-strip");
+  if (!el) return;
+  try {
+    const t = await api("/api/today");
+    const stat = (label, value, go_) => h("button", { type: "button", class: "ts", onclick: go_ }, h("b", {}, value), h("span", {}, label));
+    el.replaceChildren(
+      stat(T("ఈరోజు అమ్మకం", "Sold today"), `₹${fmt(t.total)}`, () => { state.period = "today"; go("book"); }),
+      stat(T("బిల్లులు", t.bills === 1 ? "Bill" : "Bills"), String(t.bills), () => go("history")),
+      stat(T("రావాల్సిన అప్పు", "To collect"), `₹${fmt(t.due)}`, () => go("khata")));
+    el.hidden = false;
+  } catch { el.hidden = true; }
 }
 
 /** An item said without a price: it waits on the bill until the price is said or typed. */
@@ -270,7 +288,7 @@ const ENGINE_WHY = {
   offline: ["ఇంటర్నెట్ లేదు", "offline"],
   network: ["Sarvam చేరలేదు", "Sarvam not reachable"],
   key_rejected: ["Sarvam కీ పనిచేయలేదు/క్రెడిట్స్ లేవు", "Sarvam key rejected or no credits"],
-  unchecked: ["AI సంఖ్యలు సరిపోలలేదు", "AI numbers didn't match what was said"],
+  unchecked: ["AI జవాబు మీ మాటతో సరిపోలలేదు", "AI's answer didn't match what was said"],
 };
 const warnedWhy = new Set();
 function showEngine(r) {
@@ -313,12 +331,19 @@ function handleResult(r) {
   if (r.intent === "confirm" && r.ok) {
     celebrate(r.bill?.payable, r.saved_bill_id, r.payments, r.customer && nm(r.customer));
     renderBill(null);
+    loadToday();
+    // send the bill right away (WhatsApp etc.): it stays here until the next bill starts
+    if (r.saved_bill_id) {
+      const id = r.saved_bill_id;
+      $("#warnings").replaceChildren(h("button", { type: "button", class: "send-last", onclick: async () => shareBillImage(await api(`/api/bills/${id}`)) },
+        icon("i-share", "memo"), T(`బిల్లు #${id} పంపు`, `Send bill #${id}`)));
+    }
     if (state.view === "khata") loadKhata();
   } else {
     renderBill(r.bill);
     // the screen already shows the bill: only surface questions, notes and problems
     const ask = (r.awaiting_rate || []).length || !r.ok
-      || ["query", "cancel", "read_bill", "ask", "unclear", "customer_payment", "undo", "discount", "price_query", "open_customer", "stock", "add_alias",
+      || ["query", "cancel", "read_bill", "price_only", "ask", "unclear", "customer_payment", "undo", "discount", "price_query", "open_customer", "stock", "add_alias",
         "stock_edit", "help", "settle", "next_customer",
         "purchase", "expense", "analysis"].includes(r.intent);
     // away from the bill screen the bill isn't visible: always say what happened
@@ -332,11 +357,13 @@ function handleResult(r) {
   const question = r.intent === "ask" || state.awaiting.length > 0 || (!r.ok && ["unclear", "unknown"].includes(r.intent));
   state.followUps = question ? (state.followUps || 0) + 1 : 0;
   const listenAgain = () => setTimeout(() => {
-    if (state.phase === "idle" && !$("#sheet").classList.contains("open") && !$(".spot")) startListening();
+    if (state.phase === "idle" && !document.hidden && !$("#sheet").classList.contains("open") && !$(".spot")) startListening();
   }, 300);
   if (state.lastVoice && question && state.followUps <= 3) Promise.resolve(spoken).then(listenAgain);
   else if (state.settings.handsFree && state.lastVoice && !question && (state.quiet || 0) < 2) Promise.resolve(spoken).then(listenAgain);
   if (r.intent === "customer_payment" && r.ok) go("khata");
+  // something was added to the bill while another screen was open: show the bill
+  else if (["order", "followup"].includes(r.intent) && r.bill && state.view !== "bill" && state.view !== "prices") go("bill");
   if (r.query?.kind === "history") {
     state.hist = { period: r.query.period || "all", mode: r.query.mode || "all" };
     $("#hist-search").value = "";
@@ -365,7 +392,7 @@ const todayIso = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0
 // ---------------------------------------------------------------- pay + celebrate
 $$("[data-pay]").forEach((b) => b.addEventListener("click", async () => {
   try {
-    handleResult(await api("/api/bill/confirm", { method: "POST", body: JSON.stringify({ payment_mode: b.dataset.pay }) }));
+    handleResult(await api("/api/bill/confirm", { method: "POST", body: JSON.stringify({ payment_mode: b.dataset.pay, lang: state.lang }) }));
   } catch (e) {
     toast(e.message, false);
   }
@@ -373,6 +400,7 @@ $$("[data-pay]").forEach((b) => b.addEventListener("click", async () => {
 $("#clear").addEventListener("click", async () => {
   vibrate(10);
   const r = await api("/api/bill/cancel", { method: "POST" });
+  state.awaiting = [];
   renderBill(null);
   toast(state.lang === "te" ? r.reply.te : r.reply.en);
 });
@@ -482,7 +510,7 @@ $("#open-keys").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------- saving with a name / split
-const APP_VERSION = "1.5.0";
+const APP_VERSION = "1.6.0";
 const MODE_LABEL = (m) => T(...(PAY[m] || [m, m]));
 
 async function confirmWith(body) {
@@ -656,7 +684,7 @@ async function openCustomer(id) {
   const billBlocks = c.billList.map((b) => ({ day: b.day, el: h("button", { type: "button", class: "row", onclick: () => openBill(b.id) },
     h("div", { class: "row-main" }, h("div", { class: "row-title" }, `#${b.id} · ${dayLabel(b.day)} ${b.time}`),
       h("div", { class: "row-sub" }, b.items.map((i) => (state.lang === "te" ? i.telugu : i.english)).join(", "))),
-    h("span", { class: `pill ${b.payments.length > 1 ? "split" : b.payments[0]?.mode || "cash"}` }, MODE_LABEL(b.payments.length > 1 ? "split" : b.payments[0]?.mode || "cash")),
+    h("span", { class: `pill ${b.payments.length > 1 ? "mixed" : b.payments[0]?.mode || "cash"}` }, MODE_LABEL(b.payments.length > 1 ? "split" : b.payments[0]?.mode || "cash")),
     h("div", { class: "row-amt" }, `₹${fmt(b.payable)}`), h("span", { class: "chev", "aria-hidden": "true" }, "›")) }));
   const allBills = h("details", { class: "all-bills" }, h("summary", {}, `${T("అన్ని బిల్లులు", "All bills")} · ${c.billList.length}`),
     h("div", { class: "card" }, withMonths(billBlocks, (b) => b.day)));
@@ -695,7 +723,7 @@ async function openCustomer(id) {
 
 // ---------------------------------------------------------------- bills: detail + share
 function billText(b) {
-  const head = [state.settings.shopName, `${T("బిల్లు", "Bill")} #${b.id} · ${b.day} ${b.time || ""}`.trim()].filter(Boolean);
+  const head = [state.settings.shopName, state.settings.address, `${T("బిల్లు", "Bill")} #${b.id} · ${b.day} ${b.time || ""}`.trim()].filter(Boolean);
   const lines = b.bill.lines.map((l) => `${state.lang === "te" ? l.telugu : l.english}  ${l.qty_label} × ${l.rate_label} = ₹${l.amount}`);
   const pays = (b.payments || []).map((p) => `${MODE_LABEL(p.mode)} ₹${fmt(p.amount)}`).join(", ");
   return [...head, "", ...lines, "", `${T("మొత్తం", "Total")}: ₹${b.bill.payable}`, pays,
@@ -722,7 +750,20 @@ async function openBill(id) {
     ...b.payments.map((p) => h("div", { class: "split-row" }, h("span", {}, MODE_LABEL(p.mode)), h("b", {}, `₹${fmt(p.amount)}`))),
     h("div", { class: "preview" }, h("span", {}, T("మొత్తం", "Total")), h("strong", {}, `₹${fmt(b.bill.payable)}`)),
     h("button", { type: "button", class: "btn primary", onclick: () => shareBillImage(b) }, icon("i-share"), T("బిల్లు చిత్రం పంపు", "Share bill image")),
-    h("button", { type: "button", class: "btn quiet", onclick: () => shareText(billText(b)) }, T("టెక్స్ట్‌గా పంపు", "Share as text")));
+    h("button", { type: "button", class: "btn quiet", onclick: () => shareText(billText(b)) }, T("టెక్స్ట్‌గా పంపు", "Share as text")),
+    b.status === "VOIDED" ? h("p", { class: "warn" }, T("ఈ బిల్లు రద్దు చేయబడింది", "This bill was cancelled"))
+      : h("button", { type: "button", class: "btn danger quiet", onclick: () => voidBill(b) }, T("ఈ బిల్లు రద్దు చేయి", "Cancel this bill")));
+}
+
+/** A wrong saved bill: confirm, then cancel it (credit and stock are put back). */
+function voidBill(b) {
+  const close = openSheet(T(`బిల్లు #${b.id} రద్దు చేయాలా?`, `Cancel bill #${b.id}?`),
+    h("p", { class: "sub" }, T(`₹${fmt(b.bill.payable)} అమ్మకాల నుంచి తీసేస్తాను${b.customer ? `, ${b.customer} అప్పు తగ్గుతుంది` : ""}, స్టాక్ తిరిగి కలుస్తుంది.`,
+      `₹${fmt(b.bill.payable)} leaves today's sales${b.customer ? `, ${nm(b.customer)}'s credit goes down` : ""}, and its stock goes back.`)),
+    h("button", { type: "button", class: "btn danger", onclick: async () => {
+      try { await api(`/api/bills/${b.id}/void`, { method: "POST" }); close(); vibrate(12); toast(T("బిల్లు రద్దు అయ్యింది", "Bill cancelled"), true); refreshCurrent(); }
+      catch (e) { toast(e.message, false); }
+    } }, T("అవును, రద్దు చేయి", "Yes, cancel it")));
 }
 
 // ---------------------------------------------------------------- settings
@@ -814,7 +855,7 @@ function openSettings() {
       setItem("about", T("యాప్ గురించి", "About"), `v${APP_VERSION}`, () => settingsPage(T("యాప్ గురించి", "About"),
         h("div", { class: "about" }, h("div", { class: "welcome-mark", "aria-hidden": "true" }, "₹"), h("b", {}, `MandiMate ${APP_VERSION}`),
           h("p", { class: "sub" }, T("వాయిస్‌తో బిల్లు, అప్పు, నిల్వ, లాభం. డేటా ఈ ఫోన్‌లోనే.", "Voice billing, credit, stock and profit. Your data stays on this phone.")))))),
-    pinRecord() ? h("button", { type: "button", class: "btn quiet logout", onclick: logout }, T("లాగ్ అవుట్", "Log out")) : null);
+    ...(pinRecord() ? [h("button", { type: "button", class: "btn quiet logout", onclick: logout }, T("లాగ్ అవుట్", "Log out"))] : []));
 }
 $("#open-settings").addEventListener("click", openSettings);
 
@@ -952,6 +993,10 @@ function openDataPage() {
     h("p", { class: "sub" }, T("అన్నీ ఈ ఫోన్‌లోనే. వారానికి ఒకసారి బ్యాకప్ ఫైల్ సేవ్ చేసి WhatsApp/Drive లో పెట్టుకోండి.",
       "Everything is on this phone. Save a backup file every week and keep it on WhatsApp or Drive.")),
     h("button", { type: "button", class: "btn primary", onclick: downloadBackup }, T("బ్యాకప్ ఫైల్ సేవ్", "Save backup file")),
+    h("button", { type: "button", class: "btn quiet", onclick: async () => {
+      try { const r = await api("/api/demo", { method: "POST" }); toast(T(`నమూనా షాప్ సిద్ధం: ${r.bills} బిల్లులు`, `Sample shop ready: ${r.bills} bills`), true); go("book"); }
+      catch (e) { toast(T("ఇప్పటికే బిల్లులు ఉన్నాయి. నమూనా ఖాళీ ఫోన్‌లో మాత్రమే.", "There are already bills. The sample only loads on an empty phone."), false); }
+    } }, T("నమూనా షాప్ లోడ్ చేయి (డెమో)", "Load a sample shop (demo)")),
     h("button", { type: "button", class: "btn quiet", onclick: () => file.click() }, T("బ్యాకప్ నుంచి తిరిగి తెచ్చు", "Restore from backup")), file,
     h("button", { type: "button", class: "btn quiet", onclick: async () => {
       const t = todayIso();
@@ -1044,28 +1089,55 @@ function logout() {
 }
 
 
-function downloadBackup() {
-  const text = exportNotebook();
-  const name = `mandimate-backup-${todayIso()}.json`;
-  try {
-    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-    const a = h("a", { href: url, download: name });
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-  } catch { /* falls through to share */ }
-  // Android WebViews may ignore downloads: offer the share sheet / clipboard too
-  shareText(text).catch(() => {});
+/**
+ * A file the shopkeeper keeps or sends (backup, Excel/CSV, bill image). In the app it is
+ * written to the phone and handed to Android's share sheet (Drive, WhatsApp, Files...);
+ * a WebView can't download. In a browser it is downloaded.
+ */
+async function saveFile(name, data, mime, text = "") {
+  const P = window.Capacitor?.Plugins;
+  if (isNative() && P?.Filesystem && P?.Share) {
+    try {
+      const isText = typeof data === "string";
+      const written = await P.Filesystem.writeFile({ path: name, directory: "CACHE", recursive: true,
+        data: isText ? data : await blobBase64(data), ...(isText ? { encoding: "utf8" } : {}) });
+      await P.Share.share({ title: name, text: text || undefined, files: [written.uri], dialogTitle: T("ఎక్కడ సేవ్/పంపాలి?", "Save or send to") });
+      return true;
+    } catch (e) {
+      if (/cancel/i.test(String(e?.message || e))) return false;
+      toast(T("ఫైల్ పంపలేకపోయాను: ", "Couldn't share the file: ") + (e?.message || e), false);
+      return false;
+    }
+  }
+  const url = URL.createObjectURL(typeof data === "string" ? new Blob([data], { type: mime }) : data);
+  const a = h("a", { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  return true;
+}
+const blobBase64 = (blob) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).split(",")[1]);
+  r.onerror = reject;
+  r.readAsDataURL(blob);
+});
+
+async function downloadBackup() {
+  const ok = await saveFile(`mandimate-backup-${todayIso()}.json`, exportNotebook(), "application/json");
+  if (ok) toast(T("బ్యాకప్ సిద్ధం. Google Drive లేదా WhatsApp లో సేవ్ చేయండి.", "Backup ready. Keep it in Google Drive or WhatsApp."), true, 4000);
 }
 
 function eraseEverything() {
   const typed = h("input", { type: "text", autocomplete: "off", "aria-label": "Confirm", placeholder: "DELETE" });
   const close = openSheet(T("మొత్తం డేటా తీసేయాలా?", "Erase all data?"),
-    h("p", { class: "sub" }, T("బిల్లులు, అప్పులు, ధరలు, సరుకులు అన్నీ ఈ ఫోన్ నుంచి పోతాయి. ముందు బ్యాకప్ సేవ్ చేయండి. నిర్ధారించడానికి DELETE అని టైప్ చేయండి.",
-      "Bills, credit, prices and items are removed from this phone. Save a backup first. Type DELETE to confirm.")),
+    h("p", { class: "sub" }, T("బిల్లులు, అప్పులు, ధరలు, సరుకులు, వాయిస్ లాగ్, PIN, Sarvam కీ అన్నీ ఈ ఫోన్ నుంచి పోతాయి. ముందు బ్యాకప్ సేవ్ చేయండి. నిర్ధారించడానికి DELETE అని టైప్ చేయండి.",
+      "Bills, credit, prices, items, the voice log, the PIN and the Sarvam key are removed from this phone. Save a backup first. Type DELETE to confirm.")),
     h("div", { class: "type-row" }, typed),
     h("button", { type: "button", class: "btn danger", onclick: async () => {
       if (typed.value.trim().toUpperCase() !== "DELETE") { typed.focus(); return; }
       await api("/api/erase", { method: "POST" });
+      // everything else this app keeps on the phone goes too: voice log, PIN, key, choices
+      try { Object.keys(localStorage).filter((k) => k.startsWith("mandimate:") || k.startsWith("mm-")).forEach((k) => localStorage.removeItem(k)); } catch { /* blocked */ }
       close(); location.reload();
     } }, T("తీసేయి", "Erase")));
 }
@@ -1184,6 +1256,7 @@ async function billImage(b) {
   const font = (size, weight = 400) => { x.font = `${weight} ${size}px "Noto Sans Telugu", "Noto Sans", system-ui, sans-serif`; };
   let y = pad + 30;
   font(30, 700); x.fillText(st.shopName || "MandiMate", pad, y);
+  if (st.address) { font(20, 400); y += 28; x.fillText(String(st.address).slice(0, 60), pad, y); }
   font(18); x.fillStyle = "#6e6e73";
   y += 30; x.fillText(`${T("బిల్లు", "Bill")} #${b.id} · ${b.day} ${b.time || ""}${b.customer ? ` · ${nm(b.customer)}` : ""}`, pad, y);
   if (st.gstOn && st.gstin) { y += 26; x.fillText(`GSTIN ${st.gstin}`, pad, y); }
@@ -1214,15 +1287,12 @@ async function billImage(b) {
 
 async function shareBillImage(b) {
   const blob = await billImage(b);
+  if (isNative()) { await saveFile(`bill-${b.id}.png`, blob, "image/png", billText(b)); return; }
   const file = new File([blob], `bill-${b.id}.png`, { type: "image/png" });
   try {
     if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text: billText(b) }); return; }
   } catch (e) { if (e?.name === "AbortError") return; }
-  const url = URL.createObjectURL(blob);
-  const link = h("a", { href: url, download: file.name });
-  document.body.append(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 3000);
-  toast(T("బిల్లు చిత్రం సేవ్ అయ్యింది", "Bill image saved"), true);
+  if (await saveFile(file.name, blob, "image/png")) toast(T("బిల్లు చిత్రం డౌన్‌లోడ్ అయ్యింది", "Bill image downloaded"), true);
 }
 
 // ---------------------------------------------------------------- app lock (PIN)
@@ -1242,7 +1312,12 @@ async function setPin(pin) {
 
 let hiddenAt = 0;
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) hiddenAt = Date.now();
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    cancelVoiceCalls();
+    if (state.phase !== "idle") { state.gen++; try { stopListening(); } catch { /* not listening */ } setPhase("idle"); }
+    hush();
+  }
   else if (Date.now() - hiddenAt > 60000) lockScreen(); // back after a minute away
 });
 
@@ -1475,7 +1550,7 @@ async function loadHistory() {
         h("div", { class: "row-main" },
           h("div", { class: "row-title" }, `#${b.id} · ${b.time}${b.customer ? ` · ${nm(b.customer)}` : ""}`),
           h("div", { class: "row-sub" }, b.items.map((i) => (state.lang === "te" ? i.telugu : i.english)).join(", "))),
-        h("span", { class: `pill ${mode}` }, MODE_LABEL(mode)),
+        h("span", { class: `pill ${mode === "split" ? "mixed" : mode}` }, MODE_LABEL(mode)),
         h("div", { class: "row-amt" }, `₹${fmt(b.payable)}`),
         h("span", { class: "chev", "aria-hidden": "true" }, "›"));
     })))) : [h("div", { class: "empty" }, h("p", {}, q ? T("ఏమీ దొరకలేదు", "Nothing found") : T("ఈ సమయంలో బిల్లులు లేవు", "No bills in this period")),
@@ -1601,13 +1676,26 @@ function lockScreen() {
     "PIN ఈ ఫోన్‌లోనే ఉంటుంది, తిరిగి తెలుసుకోలేము. ఫోన్ సెట్టింగ్స్ → యాప్స్ → MandiMate → స్టోరేజ్ → డేటా క్లియర్ చేసి, కొత్త అకౌంట్‌లో బ్యాకప్ నుంచి తెచ్చుకోండి.",
     "Your PIN is kept only on this phone and can't be recovered. Clear the app's data (phone Settings → Apps → MandiMate → Storage), then restore your backup in a new account."));
   const sub = h("p", { class: "a-sub" }, T("PIN నమోదు చేయండి", "Enter your PIN"));
+  // after 5 wrong tries, wait 30 s, then 1, 2, 4... minutes: 10,000 PINs can't be tried by hand
+  const fails = () => { try { return JSON.parse(localStorage.getItem("mm-pin-fails")) || { n: 0, until: 0 }; } catch { return { n: 0, until: 0 }; } };
   const pad = pinPad(async (pin) => {
+    const f = fails();
+    if (Date.now() < f.until) {
+      pad.shake();
+      sub.textContent = T(`${Math.ceil((f.until - Date.now()) / 1000)} సెకన్లు ఆగి ప్రయత్నించండి.`, `Too many tries. Wait ${Math.ceil((f.until - Date.now()) / 1000)} s.`);
+      return;
+    }
     if ((await pinHash(pin, rec.salt)) === rec.hash) {
+      keep("mm-pin-fails", JSON.stringify({ n: 0, until: 0 }));
       lock.classList.add("leaving"); vibrate(8);
       setTimeout(() => lock.remove(), 300);
     } else {
+      const n = f.n + 1;
+      const wait = n >= 5 ? 30000 * 2 ** Math.min(n - 5, 6) : 0;
+      keep("mm-pin-fails", JSON.stringify({ n, until: Date.now() + wait }));
       pad.shake();
-      sub.textContent = T("తప్పు PIN. మళ్ళీ ప్రయత్నించండి.", "Wrong PIN. Try again.");
+      sub.textContent = wait ? T(`చాలా సార్లు తప్పు. ${wait / 1000} సెకన్లు ఆగండి.`, `Too many wrong tries. Wait ${wait / 1000} s.`)
+        : T("తప్పు PIN. మళ్ళీ ప్రయత్నించండి.", "Wrong PIN. Try again.");
     }
   });
   const lock = h("div", { class: "lock", role: "dialog", "aria-modal": "true", "aria-label": T("లాగిన్", "Log in") },
@@ -1826,7 +1914,7 @@ async function loadNotebook() {
         h("div", { class: "row-main" },
           h("div", { class: "row-title" }, `#${b.id}  ·  ${period === "today" ? "" : `${b.day.slice(5)} `}${b.time}${b.customer ? `  ·  ${nm(b.customer)}` : ""}`),
           h("div", { class: "row-sub" }, b.items.map((l) => (state.lang === "te" ? l.telugu : l.english)).join(", "))),
-        h("span", { class: `pill ${b.payment_mode}` }, MODE_LABEL(b.payment_mode)),
+        h("span", { class: `pill ${b.payment_mode === "split" ? "mixed" : b.payment_mode}` }, MODE_LABEL(b.payment_mode)),
         h("div", { class: "row-amt" }, `₹${fmt(b.payable)}`)))));
   }
   $("#rep-body").replaceChildren(...body);
@@ -1913,13 +2001,7 @@ async function openDayClose(day) {
 
 async function exportCsv(from, to) {
   const { csv, name } = await api(`/api/export.csv?from=${from}&to=${to}`);
-  try {
-    const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
-    const link = h("a", { href: url, download: name });
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-  } catch { /* falls through to share */ }
-  if (isNative()) shareText(csv).catch(() => {});
+  await saveFile(name, "\ufeff" + csv, "text/csv"); // BOM: Excel reads Telugu correctly
 }
 
 // ---------------------------------------------------------------- prices + vegetables
@@ -2006,14 +2088,14 @@ async function openVeg(item, current = null) {
       const codesNow = Object.fromEntries(Object.entries(state.settings.barcodes || {}).filter(([, k]) => k !== r.item.key));
       if (barcode.value.trim()) codesNow[barcode.value.trim()] = r.item.key;
       await saveSettings({ barcodes: codesNow, gst: { ...(state.settings.gst || {}), [r.item.key]: Number(gstRate) } });
-      close(); vibrate(8); loadPrices();
+      close(); vibrate(8); refreshCurrent();
       if (!item) toast(T(`${r.item.telugu} చేర్చాను. చెప్పండి: "${r.item.telugu} ఒక కిలో"`, `Added ${r.item.english}. Try: "${r.item.english} 1 kilo"`), true);
     } catch (e) { toast(state.lang === "te" && e.te ? e.te : e.message, false); }
   };
   rate.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
   const forget = async () => {
     await api(`/api/items/${item.key}`, { method: "DELETE" });
-    close(); vibrate(10); loadPrices();
+    close(); vibrate(10); refreshCurrent();
   };
   const title = item ? (state.lang === "te" ? item.telugu : item.english) : T("కొత్త సరుకు", "New item");
   const close = openSheet(title,
@@ -2066,7 +2148,11 @@ async function speak(text, lang) {
   state.speaking = true;
   try {
     if (sarvamReady() && !state.ttsFailed) {
-      try { player = await sarvamSpeak(text, lang); await ended(player); return; }
+      try {
+        player = await sarvamSpeak(text, lang, () => turn === state.speakTurn && state.phase === "idle" && !document.hidden);
+        if (player) await ended(player);
+        return;
+      }
       catch (e) { if (e.code === "fatal") { state.ttsFailed = true; toast(e.message, false); } }
     }
     if (turn !== state.speakTurn || state.phase !== "idle") return; // the vendor started talking
@@ -2198,6 +2284,7 @@ async function startRecording(gen, hold) {
       return;
     }
     if (peak > threshold) { spoke = true; quietSince = seconds; }
+    if (seconds >= MAX_SECONDS) { stopListening(); return; } // the speech service takes 30 s at most
     if (state.holding) return;
     if (spoke && seconds - quietSince > 2.0) stopListening(); // 2 s: shopkeepers pause mid-sentence
     else if (!spoke && seconds > 7) stopListening();
@@ -2275,7 +2362,11 @@ function stopListening() {
 // held, best in a crowd. A hold released within a second counts as a tap, so a
 // slow tap never ends in "didn't catch that".
 function micTap() {
-  if (state.phase === "thinking") { vibrate(4); return; }
+  if (state.phase === "thinking") { // stuck on a slow network: a tap cancels
+    cancelVoiceCalls(); state.gen++; setPhase("idle"); showHeard(""); vibrate(8);
+    toast(T("ఆపేశాను. మళ్ళీ చెప్పండి లేదా టైప్ చేయండి.", "Cancelled. Say it again, or type."), false, 2500);
+    return;
+  }
   if (state.phase === "listening") stopListening(); else startListening();
 }
 {
