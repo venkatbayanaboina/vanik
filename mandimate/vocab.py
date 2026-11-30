@@ -515,7 +515,9 @@ ITEMS: tuple[Item, ...] = (
     Item("jaggery", "Jaggery", "బెల్లం", Unit.KG, ("jaggery", "bellam", "gud", "బెల్లం"), "grocery"),
     # Not a product: one line for a bill the shopkeeper already added up ("Rajesh took
     # goods worth 500"). Hidden from the item list; its amount is never kept as a price.
-    Item("goods", "Goods (lump sum)", "సరుకులు (మొత్తం)", Unit.PIECE, ("lump sum", "lumpsum"), "lump"),
+    Item(
+        "goods", "Goods (lump sum)", "సరుకులు (మొత్తం)", Unit.PIECE, ("lump sum", "lumpsum"), "lump"
+    ),
     Item("salt", "Salt", "ఉప్పు", Unit.PACKET, ("salt", "uppu", "ఉప్పు"), "grocery"),
     Item(
         "toor_dal",
@@ -1447,7 +1449,6 @@ PAID_WORDS = {
     "kattindi",
     "ichadu",
     "ichindi",
-    "icchadu",
     "కట్టాడు",
     "కట్టింది",
     "కట్టారు",

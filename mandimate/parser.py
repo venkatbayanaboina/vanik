@@ -637,9 +637,17 @@ def parse(text: str) -> Command:
         return Command("query", lang=lang, query=Query("total", day))
 
     # "total entha?" / "bill malli cheppu": read the open bill back
-    if not items and not numbers and not payment and (
-        (_has(tokens, vocab.HOW_MUCH_WORDS) and _has(tokens, vocab.TOTAL_WORDS | vocab.BILL_WORDS))
-        or _has(tokens, vocab.REPEAT_WORDS)
+    if (
+        not items
+        and not numbers
+        and not payment
+        and (
+            (
+                _has(tokens, vocab.HOW_MUCH_WORDS)
+                and _has(tokens, vocab.TOTAL_WORDS | vocab.BILL_WORDS)
+            )
+            or _has(tokens, vocab.REPEAT_WORDS)
+        )
     ):
         if _has(tokens, vocab.TODAY_WORDS | vocab.YESTERDAY_WORDS):  # "today's total": sales
             day = "yesterday" if _has(tokens, vocab.YESTERDAY_WORDS) else "today"

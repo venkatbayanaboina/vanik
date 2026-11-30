@@ -69,7 +69,7 @@ def test_server_stt_absent_is_explained():
 
 def test_web_app_is_served():
     c = client()
-    assert "MandiMate" in c.get("/").text
+    assert "Vanik" in c.get("/").text
     assert c.get("/app.js").status_code == 200
     assert c.get("/core/billing.js").status_code == 200
     assert c.get("/api/health").json()["ok"] is True
