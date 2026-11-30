@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vanik: pitch deck</title>
+<style>
+@font-face { font-family: "Inter"; font-weight: 400; src: url("../../app/www/fonts/inter-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 500; src: url("../../app/www/fonts/inter-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; src: url("../../app/www/fonts/inter-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 700; src: url("../../app/www/fonts/inter-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Noto Sans Telugu"; font-weight: 400; src: url("../../app/www/fonts/noto-sans-telugu-telugu-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Noto Sans Telugu"; font-weight: 500; src: url("../../app/www/fonts/noto-sans-telugu-telugu-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Noto Sans Telugu"; font-weight: 600; src: url("../../app/www/fonts/noto-sans-telugu-telugu-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Noto Sans Telugu"; font-weight: 700; src: url("../../app/www/fonts/noto-sans-telugu-telugu-700-normal.woff2") format("woff2"); }
+  @page { size: 1280px 720px; margin: 0; }
+  :root { --ink: #1d1d1f; --muted: #5f5f66; --gold: #a8742f; --line: #e6e1d8; --bg: #fbfaf7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Inter", "Noto Sans Telugu", "Segoe UI", Arial, sans-serif; color: var(--ink); background: var(--bg); }
+  section { width: 1280px; height: 720px; padding: 64px 80px; page-break-after: always; position: relative; overflow: hidden; background: var(--bg); }
+  section:last-child { page-break-after: auto; }
+  .k { color: var(--gold); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: 16px; margin: 0 0 14px; }
+  h1 { font-size: 64px; margin: 0 0 18px; letter-spacing: -0.02em; }
+  h2 { font-size: 40px; margin: 0 0 26px; letter-spacing: -0.01em; line-height: 1.15; }
+  p, li { font-size: 21px; line-height: 1.5; color: var(--ink); }
+  ul { margin: 0; padding-left: 26px; } li { margin: 0 0 10px; }
+  .sub { color: var(--muted); font-size: 24px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+  .box { border: 1px solid var(--line); border-radius: 16px; padding: 20px 24px; background: #fff; }
+  .box h3 { margin: 0 0 8px; font-size: 22px; }
+  .box p { margin: 0; font-size: 18px; color: var(--muted); }
+  .say { font-size: 22px; background: #fff; border-left: 4px solid var(--gold); padding: 12px 18px; margin: 10px 0; border-radius: 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: 17px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .foot { position: absolute; bottom: 28px; left: 80px; right: 80px; display: flex; justify-content: space-between; color: var(--muted); font-size: 14px; }
+  .mark { display: inline-flex; width: 64px; height: 64px; border-radius: 16px; background: linear-gradient(145deg, #c99a5b, #8a5a22); color: #fff; font-size: 36px; font-weight: 700; align-items: center; justify-content: center; margin-bottom: 26px; }
+</style>
+</head>
+<body>
+
+<section>
+  <div class="mark">₹</div>
+  <h1>Vanik: speak the bill</h1>
+  <p class="sub">A voice-first billing and credit book (khata) for India's small shops.<br>
+  The shopkeeper talks in Telugu, English or both mixed; Vanik makes the bill, asks what it doesn't know,
+  records credit, and answers "how much did I sell today?"</p>
+  <p class="sub" style="margin-top:40px">Theme: Livelihoods and small business · Round 2 build · Team: Bayanaboina Venkatasubbaiah</p>
+  <div class="foot"><span>github.com/venkatbayanaboina/smart-tally</span><span>Vanik (वणिक्) = trader</span></div>
+</section>
+
+<section>
+  <p class="k">The problem</p>
+  <h2>A busy counter, mental arithmetic, and a notebook of debts</h2>
+  <div class="cols">
+    <ul>
+      <li>Vegetable vendors and kirana owners bill several customers at once, often in their head or on paper.</li>
+      <li>Mistakes cost them money: a wrong rate, a missed item, a forgotten credit entry.</li>
+      <li>Credit (khata) lives in a notebook: who owes what since when is hard to answer, and reminders are awkward.</li>
+      <li>At the end of the day they don't know their sales, cash in hand, or profit.</li>
+    </ul>
+    <ul>
+      <li>Existing billing and khata apps expect <b>typing and tapping in English menus</b>, with item lists to set up first.</li>
+      <li>Many shopkeepers are not comfortable typing, have their hands full (weighing, packing, taking cash), and speak Telugu mixed with English, in local dialect words.</li>
+      <li>So the notebook and mental maths stay, even though almost everyone already carries a smartphone and uses UPI.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <p class="k">Our users</p>
+  <h2>Telugu-speaking small shopkeepers first</h2>
+  <div class="cols">
+    <div>
+      <div class="box" style="margin-bottom:16px"><h3>Vegetable and fruit vendors</h3><p>Rates change every morning; many customers at once; loose quantities (half kilo, a bunch, ₹20 worth).</p></div>
+      <div class="box" style="margin-bottom:16px"><h3>Kirana and general stores</h3><p>Hundreds of items in packets, litres and kilos; regular customers on monthly credit.</p></div>
+      <div class="box"><h3>Who is speaking</h3><p>The owner or a helper, often with limited literacy, speaking the way they talk at the counter.</p></div>
+    </div>
+    <ul>
+      <li>We start in Telugu (Andhra Pradesh and Telangana), because voice in the user's own language is the whole point, and our team speaks it.</li>
+      <li>The engine is built so another language is a vocabulary file plus a speech model setting, not a rewrite: Hindi, Tamil and Kannada next.</li>
+      <li>The phone is the device they already have: an Android app, also usable in a browser.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <p class="k">The solution: one core flow by voice, end to end</p>
+  <h2>Say it, hear it back, save it</h2>
+  <div class="say">"టమాట రెండు కిలో 40, ఉల్లిపాయ ఒక కిలో 30, పచ్చిమిర్చి అర కిలో"</div>
+  <p>→ Tomato 2 kg ₹80 · Onion 1 kg ₹30 · Vanik asks aloud: <i>"Green chilli, half a kilo: what is the rate?"</i> and the mic reopens.</p>
+  <div class="say">"అరవై"  → Green chilli ₹30, price saved for next time · Total ₹140</div>
+  <div class="say">"kaadu, tomato 3 kilo"  → corrected · "రమేష్ పేరు మీద"  → saved on credit; Ramesh's balance goes up by ₹180</div>
+  <div class="say">"ఈరోజు ఎంత అమ్మాను?"  ·  "Ramesh baaki entha?"  ·  "stock ela add cheyali?" (the app points at the screen and explains)</div>
+  <p class="sub" style="font-size:19px">Also by voice: split payments (UPI + credit), customer payments, stock arriving, expenses, a bill already added up ("Rajesh took groceries worth 500"), discounts, undo, new item names ("thakkali ante tomato").</p>
+</section>
+
+<section>
+  <p class="k">Why voice-first, and why it can be trusted with money</p>
+  <h2>The AI listens; it never calculates</h2>
+  <div class="cols">
+    <ul>
+      <li><b>Voice is the main input</b>: the mic is the centre of every screen; questions re-open the mic, so a bill is a short conversation.</li>
+      <li><b>Mixed language and dialect</b>: Telugu script, romanised Telugu and English in one sentence; dialect names (ఎర్రగడ్డ = onion), Telugu number words (ఒకటిన్నర, పావు), corrections and follow-ups ("inka ara kilo").</li>
+      <li><b>Hands-free mode</b> keeps listening after each reply.</li>
+    </ul>
+    <ul>
+      <li><b>Exact money</b>: speech becomes structured lines; every rupee is computed on the phone with exact fractions.</li>
+      <li><b>Grounding</b>: every number the AI returns must appear in what was said, and a customer name must have been said; otherwise the offline rules decide. If the AI is unsure about any part, nothing runs.</li>
+      <li><b>Works offline</b>: a rule engine understands the common sentences with no internet; billing never waits for the network.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <p class="k">The working build</p>
+  <h2>What runs today</h2>
+  <div class="cols">
+    <ul>
+      <li>Android app (Capacitor) and the same app in a browser: <b>docker compose up</b>, no keys needed; a live link on GitHub Pages.</li>
+      <li>Screens: bill, saved bills, credit (customers and suppliers, timeline per customer), items and prices, stock, reports (sales, profit, best sellers), settings, guided help.</li>
+      <li>UPI QR for the exact amount, bill image to WhatsApp, cancel a wrong bill, backup file, PIN lock.</li>
+    </ul>
+    <ul>
+      <li>Quality: 186 automated tests; a 237-sentence "shop day" of real counter speech in Telugu, English and mixed (229 understood correctly by the offline rules alone).</li>
+      <li>Reviewed by independent reviewers (functional, voice, Android, product) and fixed before submission.</li>
+      <li>Honest limits: not yet tested with many real shopkeepers or phones; data lives on the phone until the sync server is built.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <p class="k">Addressable market</p>
+  <h2>Small shops are everywhere, and they already have phones</h2>
+  <ul>
+    <li>India has millions of kirana stores and street vendors; industry estimates commonly put kirana stores alone at over 1 crore (10 million+). Street vending is recognised by its own national law (Street Vendors Act, 2014).</li>
+    <li>Telugu is one of India's most spoken languages: about 8 crore first-language speakers (Census 2011), concentrated in Andhra Pradesh and Telangana, our first market.</li>
+    <li>These shopkeepers already use smartphones and UPI QR codes every day, so the device and the payment habit exist; what is missing is a tool that fits how they work: by speaking, in their language.</li>
+    <li>Every further Indian language adds a new market with the same engine: the vocabulary is data, and the speech provider already covers major Indian languages.</li>
+  </ul>
+  <p class="sub" style="font-size:16px;margin-top:20px">Figures are approximate, from commonly cited public estimates and the 2011 Census language tables.</p>
+</section>
+
+<section>
+  <p class="k">What it depends on</p>
+  <h2>Third-party dependencies, their costs and risks</h2>
+  <table>
+    <tr><th>Dependency</th><th>Used for</th><th>Cost / availability risk</th><th>Mitigation</th></tr>
+    <tr><td>Sarvam AI: saaras (speech-to-text), sarvam-105b (understanding), bulbul (voice)</td><td>Indian-language speech, any-phrasing understanding, natural Telugu voice</td><td>Paid per use; price changes, rate limits, outages, credits running out</td><td>Offline rule engine and the phone's own speech take over automatically; AI calls time out; replies cached; per-user quotas on our server</td></tr>
+    <tr><td>Android speech / browser Web Speech API</td><td>Speech without a Sarvam key</td><td>Telugu quality varies by phone; needs the voice pack</td><td>Sarvam when available; typing the same sentence always works</td></tr>
+    <tr><td>Capacitor (open source)</td><td>Android app, mic, file sharing</td><td>Low</td><td>Same code runs as a web app</td></tr>
+    <tr><td>Google Play (later)</td><td>Distribution and subscriptions</td><td>Store fees and billing policy</td><td>Free tier works fully offline; web app as a second channel</td></tr>
+  </table>
+  <p class="sub" style="font-size:17px;margin-top:16px">No key is stored in the app. For launch, a small server will hold our Sarvam key, check each user's plan and quota, and forward requests, so shopkeepers never enter a key.</p>
+</section>
+
+<section>
+  <p class="k">Go-to-market</p>
+  <h2>Launch plan: one market, shop by shop</h2>
+  <div class="cols">
+    <ul>
+      <li><b>Pilot (first 1–2 months):</b> 20–30 vegetable and kirana shops in one Telugu town or market; we install the app, sit at the counter, and fix what they say that we don't understand.</li>
+      <li><b>Word of mouth in the market:</b> vendors sit next to each other; a working demo at one stall reaches the next.</li>
+      <li><b>Local partners:</b> wholesale suppliers and mandi traders who already visit every shop; Telugu WhatsApp groups of shop owners; short demo videos.</li>
+    </ul>
+    <ul>
+      <li><b>Pricing:</b> free forever for billing, credit and reports with offline understanding; a low-cost monthly plan for Sarvam voice and AI understanding, cloud backup and multi-device; prices to be tested in the pilot.</li>
+      <li><b>Trust:</b> data stays with the shopkeeper; the credit book is never locked, even if a plan lapses.</li>
+      <li><b>Expansion:</b> other Telugu districts, then Hindi, Tamil and Kannada with the same engine.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <p class="k">Roadmap</p>
+  <h2>From prototype to a product shopkeepers rely on</h2>
+  <ul>
+    <li><b>Now (Round 2):</b> the voice billing and credit flow end to end, offline-first, Android + web, Docker, live demo.</li>
+    <li><b>Next:</b> a server that holds our AI key with per-user quotas (no key for shopkeepers); phone OTP sign-in; cloud backup and sync across devices; credit reminders on WhatsApp.</li>
+    <li><b>Then:</b> subscriptions through Google Play; storage that scales to years of bills; a thermal printer; more languages.</li>
+    <li><b>Measure:</b> sentences understood on the first try, bills per day per shop, credit collected, and shops still using it after a month.</li>
+  </ul>
+  <p class="sub" style="margin-top:28px">Vanik: the shopkeeper speaks, the khata keeps itself.</p>
+  <div class="foot"><span>Code: github.com/venkatbayanaboina/smart-tally · Live: venkatbayanaboina.github.io/smart-tally</span><span>Thank you</span></div>
+</section>
+
+</body>
+</html>

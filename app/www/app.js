@@ -511,7 +511,7 @@ $("#open-keys").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------- saving with a name / split
-const APP_VERSION = "1.6.0";
+const APP_VERSION = "1.7.0";
 const MODE_LABEL = (m) => T(...(PAY[m] || [m, m]));
 
 async function confirmWith(body) {
