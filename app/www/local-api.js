@@ -163,8 +163,9 @@ routes.push(
   }],
   ["GET", /^\/api\/analysis\?period=(\w+)$/, (m) => analyse(store, VENDOR, m[1])],
   ["GET", /^\/api\/bills\?from=([\d-]+)&to=([\d-]+)$/, (m) => store.allBills(VENDOR)
-    .filter((b) => b.day >= m[1] && b.day <= m[2]).reverse().slice(0, 200)
+    .filter((b) => b.day >= m[1] && b.day <= m[2]).reverse().slice(0, 1000)
     .map((b) => ({ id: b.id, day: b.day, time: istTime(new Date(b.confirmedAt)), payable: b.payable, payment_mode: b.paymentMode,
+      payments: b.payments || [{ mode: b.paymentMode || "cash", amount: b.payable }],
       customer: b.customerId ? store.getCustomer(VENDOR, b.customerId)?.name || null : null,
       items: b.lines.map((l) => ITEMS_BY_KEY[l.item] || { english: l.item, telugu: l.item }) }))],
   ["GET", /^\/api\/stock-report$/, () => stockReport(store, VENDOR)],

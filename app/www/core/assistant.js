@@ -7,7 +7,8 @@ import { F, Frac } from "./frac.js";
 import { Bill, BillingError, Line, Rate, Unit, convertible, describeQty, fmtMoney, fmtQty, toBase } from "./billing.js";
 import { ITEMS_BY_KEY, parse } from "./parser.js";
 import { addDays, istTime } from "./store.js";
-import { accountTimeline, analyse, stockReport } from "./analytics.js";
+import { accountTimeline, analyse, periodRange, stockReport } from "./analytics.js";
+import { HELP } from "./help.js";
 
 const PAYMENT_TE = { cash: "నగదు", upi: "యూపీఐ", credit: "అప్పు" };
 const PAYMENT_EN = { cash: "cash", upi: "UPI", credit: "credit" };
@@ -385,10 +386,25 @@ export class Assistant {
     if (cmd.intent === "open_customer") {
       const who = this.store.customerByName(vendor, cmd.customer, false);
       if (!who && cmd.fallback === "read_bill") return this._readBill(vendor, lang);
+      if (!who && cmd.fallback === "history") return this._history(vendor, { period: "all", mode: "all" }, lang);
       if (!who) return reply("open_customer", `I have no customer called ${cmd.customer}.`, `${cmd.customer} అనే కస్టమర్ లేరు.`, lang, { ok: false });
       return this._customerSummary(vendor, who, lang);
     }
     if (cmd.intent === "settle") return this._settle(vendor, cmd.customer, cmd.payment, lang);
+    if (cmd.intent === "help") {
+      const topic = HELP[cmd.topic] ? cmd.topic : "overview";
+      const h = HELP[topic];
+      return reply("help", h.en.join(" "), h.te.join(" "), lang, { query: { kind: "help", topic, page: h.page, target: h.target } });
+    }
+    if (cmd.intent === "stock_set" || cmd.intent === "stock_cost" || cmd.intent === "stock_alert") return this._stockEdit(vendor, cmd, lang);
+    if (cmd.intent === "history") return this._history(vendor, cmd.filter || {}, lang);
+    if (cmd.intent === "open_bill") {
+      const b = this.store.getBill(vendor, cmd.id);
+      if (!b) return reply("open_bill", `There is no bill #${cmd.id}.`, `బిల్లు ${cmd.id} లేదు.`, lang, { ok: false });
+      const who = b.customerId ? this.store.getCustomer(vendor, b.customerId)?.name : null;
+      return reply("open_bill", `Bill #${b.id}, ${b.day}: ₹${fmtMoney(b.bill.payable)}${who ? `, ${who}` : ""}.`,
+        `బిల్లు ${b.id}, ${b.day}: ${fmtMoney(b.bill.payable)} రూపాయలు${who ? `, ${who}` : ""}.`, lang, { query: { kind: "bill", id: b.id } });
+    }
     if (cmd.intent === "next_customer") {
       const draft = this.store.loadDraft(vendor);
       if (!draft.lines.length) {
@@ -780,6 +796,51 @@ export class Assistant {
       + (owes.gt(0) ? ` బాకీ ${fmtMoney(owes)}${since ? ` (${d(since)} నుంచి)` : ""}.` : " బాకీ లేదు.")
       + (last ? ` చివరి బిల్లు ${d(last)}.` : "");
     return reply("open_customer", en, te, lang, { query: { kind: "customer", id: who.id } });
+  }
+
+  /** Stock counted, cost price, or low-stock level, said for one item. */
+  _stockEdit(vendor, cmd, lang) {
+    const item = ITEMS_BY_KEY[cmd.item];
+    if (!item) return reply(cmd.intent, "Which item?", "ఏ సరుకు?", lang, { ok: false });
+    const base = { g: Unit.KG, ml: Unit.L, dozen: Unit.PIECE }[item.defaultUnit] || item.defaultUnit;
+    const unit = cmd.unit || base;
+    const before = this.store.stock(vendor)[cmd.item];
+    try {
+      if (cmd.intent === "stock_set") this.store.setStock(vendor, cmd.item, { qty: cmd.value, unit });
+      if (cmd.intent === "stock_cost") this.store.setStock(vendor, cmd.item, { cost: cmd.value, unit: cmd.unit && cmd.unit !== Unit.G && cmd.unit !== Unit.ML ? cmd.unit : base });
+      if (cmd.intent === "stock_alert") this.store.setStock(vendor, cmd.item, { low: cmd.value, unit });
+    } catch (e) {
+      return reply(cmd.intent, `${item.english}: ${e.message}`, `${item.telugu}: లోపం`, lang, { ok: false });
+    }
+    const st = this.store.stock(vendor)[cmd.item];
+    const label = { weight: "kg", volume: "L", count: "", bunch: "", packet: "" }[st.dimension];
+    const now = `${fmtQty(F(st.qty).round(3))} ${label}`.trim();
+    const extra = { query: { kind: "stock", view: "item", item: cmd.item } };
+    if (cmd.intent === "stock_set") {
+      const was = before ? ` (was ${fmtQty(F(before.qty).round(3))})` : "";
+      return reply("stock_edit", `${item.english} stock set to ${now}${was}.`, `${item.telugu} నిల్వ ${now} చేశాను.`, lang, extra);
+    }
+    if (cmd.intent === "stock_cost") {
+      return reply("stock_edit", `${item.english} cost price ₹${fmtMoney(F(cmd.value))} per ${unit === Unit.L ? "L" : unit}. Profit will use it.`,
+        `${item.telugu} కొన్న ధర ${unit === Unit.KG ? "కిలో" : ""} ${fmtMoney(F(cmd.value))} రూపాయలు. లాభం దీనితో లెక్కిస్తాను.`, lang, extra);
+    }
+    return reply("stock_edit", `I'll warn you when ${item.english} is below ${fmtQty(F(cmd.value))} ${unit}.`,
+      `${item.telugu} ${fmtQty(F(cmd.value))} ${unit === Unit.KG ? "కిలోల" : ""} కంటే తక్కువైతే చెబుతాను.`, lang, extra);
+  }
+
+  /** Old bills for a period and payment mode: a count and total; the screen lists them. */
+  _history(vendor, filter, lang) {
+    const period = filter.period || "all";
+    const range = period === "all" ? { from: "0000-00-00", to: "9999-99-99" } : periodRange(period, this.store.today());
+    const bills = this.store.allBills(vendor).filter((b) => b.day >= range.from && b.day <= range.to
+      && (!filter.mode || filter.mode === "all" || (b.payments || []).some((p) => p.mode === filter.mode)));
+    const total = bills.reduce((a, b) => a.add(F(b.payable)), F(0));
+    const P = { today: ["Today", "ఈరోజు"], yesterday: ["Yesterday", "నిన్న"], week: ["Last 7 days", "7 రోజుల్లో"], month: ["This month", "ఈ నెల"], all: ["All", "మొత్తం"] }[period];
+    const M = filter.mode && filter.mode !== "all" ? ` ${PAYMENT_EN[filter.mode]}` : "";
+    const Mt = filter.mode && filter.mode !== "all" ? ` ${PAYMENT_TE[filter.mode]}` : "";
+    return reply("query", `${P[0]}:${M} ${plural(bills.length, "bill")}, ₹${fmtMoney(total)}.`,
+      `${P[1]}${Mt} ${teBills(bills.length)}, ${fmtMoney(total)} రూపాయలు.`, lang,
+      { query: { kind: "history", period, mode: filter.mode || "all", bills: bills.length, total: fmtMoney(total) } });
   }
 
   /** The customer paid everything they owe. */

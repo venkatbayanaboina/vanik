@@ -42,6 +42,16 @@ Under what you said, a chip shows who understood it: **✦ Sarvam AI** (any phra
 key rejected…). Tap the mic to talk; it stops when you stop. In a crowd, **press and hold** the mic: it
 listens only while your finger is down.
 
+## Screens
+
+Bottom bar: **Bill** (the open bill) · **Old bills** (every saved bill: search, period and payment filters) · mic ·
+**Credit** (customers and suppliers) · **Items** (items, prices, stock analysis). Reports & analytics, shop, payments,
+GST, Sarvam AI, login & PIN, data & backup, privacy and help are in **Settings**. On first start the app creates an
+on-phone account (name, phone, shop, 4-digit PIN); later starts ask for the PIN.
+
+Ask how to do anything by voice ("స్టాక్ ఎలా ఆడ్ చేయాలి", "help"): the app opens the screen, highlights the spot and
+reads the steps.
+
 ## Running the shop
 
 | Where | What |

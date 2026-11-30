@@ -61,7 +61,35 @@
       </div>
     </section>
 
+    <section class="view" id="view-settings" aria-label="Settings">
+      <div id="settings-body"></div>
+    </section>
+
+    <section class="view" id="view-history" aria-label="Old bills">
+      <div class="hero">
+        <div class="eyebrow" id="hist-label" data-te="పాత బిల్లులు" data-en="Old bills">పాత బిల్లులు</div>
+        <div class="amount-xl"><span class="cur">₹</span><span id="hist-total">0</span></div>
+        <div class="hero-sub" id="hist-sub"></div>
+      </div>
+      <div class="type-row search"><input type="search" id="hist-search" autocomplete="off" aria-label="Search bills" data-ph-te="పేరు, సరుకు లేదా బిల్లు నంబర్" data-ph-en="Name, item or bill number"></div>
+      <div class="filter-row" id="hist-period" role="group" aria-label="Period">
+        <button type="button" data-hp="today" data-te="ఈరోజు" data-en="Today">ఈరోజు</button>
+        <button type="button" data-hp="yesterday" data-te="నిన్న" data-en="Yesterday">నిన్న</button>
+        <button type="button" data-hp="week" data-te="7 రోజులు" data-en="7 days">7 రోజులు</button>
+        <button type="button" data-hp="month" data-te="ఈ నెల" data-en="Month">ఈ నెల</button>
+        <button type="button" data-hp="all" data-te="అన్నీ" data-en="All">అన్నీ</button>
+      </div>
+      <div class="filter-row" id="hist-mode" role="group" aria-label="Payment">
+        <button type="button" data-hm="all" data-te="అన్ని చెల్లింపులు" data-en="All payments">అన్ని చెల్లింపులు</button>
+        <button type="button" data-hm="cash" data-te="నగదు" data-en="Cash">నగదు</button>
+        <button type="button" data-hm="upi" data-te="UPI" data-en="UPI">UPI</button>
+        <button type="button" data-hm="credit" data-te="అప్పు" data-en="Credit">అప్పు</button>
+      </div>
+      <div id="hist-body"></div>
+    </section>
+
     <section class="view" id="view-book" aria-label="Reports">
+      <button type="button" class="back-link" data-back="settings"><span aria-hidden="true">‹</span> <span data-te="సెట్టింగ్స్" data-en="Settings">సెట్టింగ్స్</span></button>
       <div class="daybar">
         <div class="seg" role="group" aria-label="Period">
           <button type="button" data-period="today" aria-pressed="true" data-te="ఈరోజు" data-en="Today">ఈరోజు</button>
@@ -134,7 +162,7 @@
 
   <nav class="dock" aria-label="Main">
     <button type="button" class="tab" data-view="bill" aria-current="page"><svg><use href="#i-bill"/></svg><span data-te="బిల్లు" data-en="Bill">బిల్లు</span></button>
-    <button type="button" class="tab" data-view="book"><svg><use href="#i-book"/></svg><span data-te="రిపోర్ట్" data-en="Reports">రిపోర్ట్</span></button>
+    <button type="button" class="tab" data-view="history"><svg><use href="#i-book"/></svg><span data-te="పాత బిల్లులు" data-en="Bills">పాత బిల్లులు</span></button>
     <button type="button" class="mic" id="mic" aria-label="Speak" aria-pressed="false"><svg><use href="#i-mic"/></svg></button>
     <button type="button" class="tab" data-view="khata"><svg><use href="#i-people"/></svg><span data-te="అప్పులు" data-en="Credit">అప్పులు</span></button>
     <button type="button" class="tab" data-view="prices"><svg><use href="#i-tag"/></svg><span data-te="సరుకులు" data-en="Items">సరుకులు</span></button>

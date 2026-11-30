@@ -1205,6 +1205,18 @@ export default {
    "మరొకటి",
    "మరో"
   ],
+  "ALERT_WORDS": [
+   "alert",
+   "gurthu",
+   "hechcharika",
+   "remind",
+   "takkuva aite",
+   "takkuvaithe",
+   "warn",
+   "గుర్తు",
+   "తక్కువైతే",
+   "హెచ్చరిక"
+  ],
   "BILL_WORDS": [
    "bill",
    "bills",
@@ -1275,6 +1287,15 @@ export default {
    "చేయి",
    "మాత్రమే",
    "మార్చు"
+  ],
+  "COST_WORDS": [
+   "buying",
+   "cost",
+   "kharidu",
+   "konna",
+   "konnadi",
+   "కొన్న",
+   "కొన్నది"
   ],
   "CUSTOMER_ASK_WORDS": [
    "account",
@@ -1402,6 +1423,26 @@ export default {
    "half",
    "అర",
    "హాఫ్"
+  ],
+  "HELP_WORDS": [
+   "cheyali",
+   "cheyyali",
+   "help",
+   "nerpinchu",
+   "pettali",
+   "procedure",
+   "process",
+   "sahayam",
+   "steps",
+   "tutorial",
+   "vidhanam",
+   "చెయ్యాలి",
+   "చేయాలి",
+   "నేర్పించు",
+   "పెట్టాలి",
+   "ప్రాసెస్",
+   "విధానం",
+   "సహాయం"
   ],
   "HOW_MUCH_WORDS": [
    "enni",
@@ -1823,9 +1864,11 @@ export default {
   ],
   "YESTERDAY_WORDS": [
    "ninna",
+   "ninnati",
    "yesterday",
    "yesterday's",
-   "నిన్న"
+   "నిన్న",
+   "నిన్నటి"
   ]
  },
  "teensWords": {

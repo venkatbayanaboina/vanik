@@ -3,6 +3,7 @@
 // a picture for every vegetable, motion that confirms what happened.
 import { exportNotebook, localApi, previewLine, resetUnderstanding } from "./local-api.js";
 import { explainProfit } from "./core/assistant.js";
+import { HELP } from "./core/help.js";
 import {
   VoiceError, deviceSpeak, isNative, nativeListen, nativeRecognizer, nativeStop,
   MAX_SECONDS, installVoices, sarvamKey, startCapture, sarvamReady, sarvamSpeak, sarvamTranscribe, setSarvamKey, stopSpeaking,
@@ -127,6 +128,7 @@ $$(".seg [data-lang]").forEach((b) => b.addEventListener("click", () => {
   if (state.view === "prices") loadPrices();
   if (state.view === "khata") loadKhata();
   if (state.view === "stock") loadStock();
+  if (state.view === "history") loadHistory();
 }));
 
 // ---------------------------------------------------------------- toast
@@ -288,6 +290,7 @@ function handleResult(r) {
     // the screen already shows the bill: only surface questions, notes and problems
     const ask = (r.awaiting_rate || []).length || !r.ok
       || ["query", "cancel", "read_bill", "ask", "unclear", "customer_payment", "undo", "discount", "price_query", "open_customer", "stock",
+        "stock_edit", "help", "settle", "next_customer",
         "purchase", "expense", "analysis"].includes(r.intent);
     if (ask) toast(text, r.ok, r.intent === "ask" ? 6000 : 3200);
     else if (r.notes?.length) toast(r.notes[0], true);
@@ -301,8 +304,17 @@ function handleResult(r) {
     Promise.resolve(spoken).then(() => { if (state.phase === "idle") startListening(); });
   }
   if (r.intent === "customer_payment" && r.ok) go("khata");
-  if (r.intent === "stock") go("stock", r.query?.view);
-  else if (r.intent === "navigate" && r.ok) { if (r.query.period) state.period = r.query.period; go(r.query.page); }
+  if (r.query?.kind === "history") {
+    state.hist = { period: r.query.period || "all", mode: r.query.mode || "all" };
+    $("#hist-search").value = "";
+    go("history");
+  } else if (r.intent === "open_bill" && r.ok) openBill(r.query.id);
+  else if (r.intent === "help") showHelp(r.query);
+  else if (r.intent === "stock" || r.intent === "stock_edit") go("stock", r.query?.view);
+  else if (r.intent === "navigate" && r.ok) {
+    if (r.query.period) state.period = r.query.period;
+    if (r.query.page === "settings") openSettings(); else go(r.query.page);
+  }
   else if (r.ok && r.query?.id && (r.intent === "open_customer" || r.query.kind === "due")) { go("khata"); openCustomer(r.query.id); }
   else if (r.intent === "query" && r.ok && r.query?.kind === "due") go("khata");
   else if (r.intent === "query" && r.ok) { state.period = "today"; go("book"); }
@@ -437,7 +449,7 @@ $("#open-keys").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------- saving with a name / split
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "1.1.0";
 const MODE_LABEL = (m) => T(...(PAY[m] || [m, m]));
 
 async function confirmWith(body) {
@@ -598,7 +610,8 @@ async function openCustomer(id) {
     statTile(T("మొత్తం కొన్నది", "Spent in all"), `₹${fmt(Number(c.spent).toFixed(0))}`, null),
     statTile(sup ? T("మీరు ఇవ్వాల్సింది", "You owe") : T("బాకీ", "Owes"), `₹${fmt(c.balance)}`, null, c.since ? T(`${shortDate(c.since)} నుంచి`, `since ${shortDate(c.since)}`) : ""),
     statTile(T("చివరి బిల్లు", "Last bill"), c.last ? shortDate(c.last) : "—", null));
-  const billBlocks = c.billList.map((b) => ({ day: b.day, // newest first el: h("button", { type: "button", class: "row", onclick: () => openBill(b.id) },
+  // newest first (the API lists them that way)
+  const billBlocks = c.billList.map((b) => ({ day: b.day, el: h("button", { type: "button", class: "row", onclick: () => openBill(b.id) },
     h("div", { class: "row-main" }, h("div", { class: "row-title" }, `#${b.id} · ${dayLabel(b.day)} ${b.time}`),
       h("div", { class: "row-sub" }, b.items.map((i) => (state.lang === "te" ? i.telugu : i.english)).join(", "))),
     h("span", { class: `pill ${b.payments.length > 1 ? "split" : b.payments[0]?.mode || "cash"}` }, MODE_LABEL(b.payments.length > 1 ? "split" : b.payments[0]?.mode || "cash")),
@@ -692,24 +705,186 @@ function applyShop() {
   $("#shop-name").textContent = state.settings.shopName || "";
 }
 
+// ---------------------------------------------------------------- settings (full page)
+// A grouped list like a phone's own Settings: profile card on top, then Business,
+// Shop, Voice & AI, Security & data, Help. Each row opens its own page with a
+// back link. Reports and the stock analysis live here now.
+const SET_ICON = { reports: ["📊", 210], stock: ["📦", 30], expense: ["🧾", 0], people: ["👥", 160], shop: ["🏪", 35],
+  pay: ["💳", 220], gst: ["％", 280], voice: ["🎙", 330], lock: ["🔒", 0], data: ["💾", 200], privacy: ["🛡", 140],
+  help: ["❓", 45], about: ["ℹ", 0], profile: ["👤", 210] };
+
+function setIcon(name) {
+  const [glyph, hue] = SET_ICON[name] || ["•", 0];
+  const el = h("span", { class: "set-ic", "aria-hidden": "true" }, glyph);
+  el.style.setProperty("--ic", `hsl(${hue} 70% 50% / .16)`);
+  return el;
+}
+function setItem(icon, title, value, onclick, danger = false) {
+  return h("button", { type: "button", class: `set-item ${danger ? "danger" : ""}`, onclick },
+    setIcon(icon), h("span", { class: "set-title" }, title), value ? h("span", { class: "set-value" }, value) : null,
+    h("span", { class: "chev", "aria-hidden": "true" }, "›"));
+}
+const setList = (title, ...items) => h("div", { class: "set-section" }, title ? h("div", { class: "set-h" }, title) : null,
+  h("div", { class: "set-list" }, items.filter(Boolean)));
+const row = (te, en, control, smallTe = "", smallEn = "") =>
+  h("div", { class: "set-row" }, h("span", {}, T(te, en), smallEn ? h("small", {}, T(smallTe, smallEn)) : null), control);
+
+function settingsPage(title, ...content) {
+  go("settings");
+  $("#settings-body").replaceChildren(
+    h("button", { type: "button", class: "back-link", onclick: () => openSettings() }, h("span", { "aria-hidden": "true" }, "‹"), " ", T("సెట్టింగ్స్", "Settings")),
+    h("h2", { class: "page-title" }, title), ...content.filter((c) => c != null && c !== false));
+  window.scrollTo({ top: 0 });
+}
+
 function openSettings() {
-  const key = sarvamKey();
   const st = state.settings;
+  const p = st.profile || {};
+  const key = sarvamKey();
+  go("settings");
+  const initials = (p.name || st.shopName || "M").trim().split(/\s+/).map((w) => [...w][0]).slice(0, 2).join("").toUpperCase();
+  $("#settings-body").replaceChildren(
+    h("h2", { class: "page-title" }, T("సెట్టింగ్స్", "Settings")),
+    h("button", { type: "button", class: "profile-card", onclick: openProfile },
+      h("span", { class: "avatar big", "aria-hidden": "true" }, initials),
+      h("span", { class: "profile-text" }, h("b", {}, p.name || T("ప్రొఫైల్ సెట్ చేయండి", "Set up your profile")),
+        h("small", {}, [st.shopName, p.phone ? `+91 ${p.phone}` : ""].filter(Boolean).join(" · ") || T("పేరు, ఫోన్, షాప్", "Name, phone, shop"))),
+      h("span", { class: "chev", "aria-hidden": "true" }, "›")),
+    setList(T("వ్యాపారం", "Business"),
+      setItem("reports", T("రిపోర్ట్ & విశ్లేషణ", "Reports & analytics"), T("లాభం, అమ్మకాలు", "Profit, sales"), () => go("book")),
+      setItem("stock", T("స్టాక్ విశ్లేషణ", "Stock analysis"), "", () => go("stock")),
+      setItem("expense", T("ఖర్చులు & రోజు ముగింపు", "Expenses & day close"), "", () => { state.period = "today"; go("book"); setTimeout(() => $(".actions")?.scrollIntoView({ behavior: "smooth", block: "center" }), 500); }),
+      setItem("people", T("కస్టమర్లు & సప్లయర్లు", "Customers & suppliers"), "", () => go("khata"))),
+    setList(T("షాప్", "Shop"),
+      setItem("shop", T("షాప్ వివరాలు", "Shop details"), st.shopName || "", openShopPage),
+      setItem("pay", T("చెల్లింపులు (UPI)", "Payments (UPI)"), st.upiId || T("లేదు", "Not set"), openPaymentsPage),
+      setItem("gst", "GST", st.gstOn ? T("ఆన్", "On") : T("ఆఫ్", "Off"), openGstPage)),
+    setList(T("వాయిస్ & AI", "Voice & AI"),
+      setItem("voice", "Sarvam AI", key ? T("కనెక్ట్ అయ్యింది", "Connected") : T("కీ లేదు", "No key"), openVoicePage)),
+    setList(T("భద్రత & డేటా", "Security & data"),
+      setItem("lock", T("లాగిన్ & PIN", "Login & PIN"), pinRecord() ? T("ఆన్", "On") : T("ఆఫ్", "Off"), openPinSheet),
+      setItem("data", T("డేటా & బ్యాకప్", "Data & backup"), "", openDataPage),
+      setItem("privacy", T("ప్రైవసీ", "Privacy"), "", openPrivacy)),
+    setList(T("సహాయం", "Help"),
+      setItem("help", T("ఎలా వాడాలి", "How to use"), T("వాయిస్‌తో అడగండి", "Ask by voice"), openHelpPage),
+      setItem("about", T("యాప్ గురించి", "About"), `v${APP_VERSION}`, () => settingsPage(T("యాప్ గురించి", "About"),
+        h("div", { class: "about" }, h("div", { class: "welcome-mark", "aria-hidden": "true" }, "₹"), h("b", {}, `MandiMate ${APP_VERSION}`),
+          h("p", { class: "sub" }, T("వాయిస్‌తో బిల్లు, అప్పు, నిల్వ, లాభం. డేటా ఈ ఫోన్‌లోనే.", "Voice billing, credit, stock and profit. Your data stays on this phone.")))))),
+    pinRecord() ? h("button", { type: "button", class: "btn quiet logout", onclick: logout }, T("లాగ్ అవుట్", "Log out")) : null);
+}
+$("#open-settings").addEventListener("click", openSettings);
+
+function openProfile() {
+  const p = state.settings.profile || {};
+  const name = h("input", { type: "text", value: p.name || "", autocomplete: "name", "aria-label": "Name" });
+  const phone = h("input", { type: "tel", inputMode: "numeric", maxLength: 10, value: p.phone || "", autocomplete: "tel", "aria-label": "Phone" });
+  const field = (label, input) => h("label", { class: "field text" }, h("span", {}, label), input);
+  settingsPage(T("ప్రొఫైల్", "Profile"),
+    h("div", { class: "set-group" }, field(T("పేరు", "Name"), name), field(T("ఫోన్", "Phone"), phone)),
+    h("button", { type: "button", class: "btn primary", onclick: async () => {
+      const ph = phone.value.replace(/\D/g, "");
+      if (ph && ph.length !== 10) { toast(T("10 అంకెల ఫోన్ నంబర్", "A 10-digit phone number"), false); return; }
+      await saveSettings({ profile: { ...p, name: name.value.trim(), phone: ph } });
+      toast(T("సేవ్ అయ్యింది", "Saved"), true); openSettings();
+    } }, T("సేవ్", "Save")),
+    h("button", { type: "button", class: "btn quiet", onclick: openPinSheet }, T("PIN మార్చు", "Change PIN")),
+    pinRecord() ? h("button", { type: "button", class: "btn quiet", onclick: logout }, T("లాగ్ అవుట్", "Log out")) : null,
+    h("p", { class: "hint" }, T("ఈ అకౌంట్ ఈ ఫోన్‌లోనే ఉంటుంది; సర్వర్ లేదు. PIN మర్చిపోతే బ్యాకప్ నుంచి తిరిగి తెచ్చుకోవాలి.",
+      "This account lives on this phone only; there is no server. If you forget the PIN you will need your backup.")));
+}
+
+function openShopPage() {
+  const st = state.settings;
+  const shopName = h("input", { type: "text", value: st.shopName || "", "aria-label": "Shop name" });
+  const address = h("input", { type: "text", value: st.address || "", "aria-label": "Address" });
+  settingsPage(T("షాప్ వివరాలు", "Shop details"),
+    h("div", { class: "set-group" },
+      h("label", { class: "field text" }, h("span", {}, T("షాప్ పేరు", "Shop name")), shopName),
+      h("label", { class: "field text" }, h("span", {}, T("చిరునామా", "Address")), address),
+      row("షాప్ రకం", "Shop type", seg([["veg", "కూరగాయలు", "Veg"], ["kirana", "కిరాణా", "Kirana"], ["both", "రెండూ", "Both"]],
+        st.shopType || "both", (v) => saveSettings({ shopType: v }), "Shop type"))),
+    h("p", { class: "hint" }, T("పేరు, చిరునామా బిల్లు చిత్రంలో కనిపిస్తాయి.", "Name and address appear on the bill image.")),
+    h("button", { type: "button", class: "btn primary", onclick: async () => {
+      await saveSettings({ shopName: shopName.value.trim(), address: address.value.trim() }); toast(T("సేవ్ అయ్యింది", "Saved"), true); openSettings();
+    } }, T("సేవ్", "Save")));
+}
+
+function openPaymentsPage() {
+  const st = state.settings;
+  const upiId = h("input", { type: "text", value: st.upiId || "", placeholder: "name@okbank", autocomplete: "off", spellcheck: false, "aria-label": "UPI ID" });
+  const upiName = h("input", { type: "text", value: st.upiName || "", placeholder: T("UPI లో కనిపించే పేరు", "Name shown in UPI"), "aria-label": "UPI name" });
+  settingsPage(T("చెల్లింపులు", "Payments"),
+    h("div", { class: "set-group" },
+      h("label", { class: "field text" }, h("span", {}, "UPI ID"), upiId),
+      h("label", { class: "field text" }, h("span", {}, T("పేరు", "Name")), upiName)),
+    h("p", { class: "hint" }, T("UPI బటన్ నొక్కితే బిల్లు మొత్తంతో QR వస్తుంది. డబ్బు వచ్చిందో మీ UPI యాప్‌లో చూడండి.",
+      "The UPI button shows a QR with the bill amount. Check your UPI app that the money arrived.")),
+    h("button", { type: "button", class: "btn primary", onclick: async () => {
+      const v = upiId.value.trim();
+      if (v && !/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(v)) { toast(T("UPI ID సరిగా లేదు", "That UPI ID doesn't look right"), false); return; }
+      await saveSettings({ upiId: v, upiName: upiName.value.trim() }); toast(T("సేవ్ అయ్యింది", "Saved"), true); openSettings();
+    } }, T("సేవ్", "Save")));
+}
+
+function openGstPage() {
+  const st = state.settings;
+  const gstin = h("input", { type: "text", value: st.gstin || "", placeholder: "GSTIN", autocomplete: "off", spellcheck: false, "aria-label": "GSTIN" });
+  settingsPage("GST",
+    h("div", { class: "set-group" },
+      row("బిల్లులో GST చూపు", "Show GST on bills", toggle(Boolean(st.gstOn), (on) => saveSettings({ gstOn: on }), "GST"),
+        "ధరల్లో GST కలిసి ఉంటుంది", "Prices include GST"),
+      h("label", { class: "field text" }, h("span", {}, "GSTIN"), gstin)),
+    h("p", { class: "hint" }, T("ప్రతి సరుకు రేటు: సరుకులు → సరుకు → GST రేటు. GST బిల్లులు ఇవ్వాలో లేదో మీ అకౌంటెంట్‌ని అడగండి.",
+      "Each item's rate: Items → the item → GST rate. Ask your accountant whether you must issue GST invoices.")),
+    h("button", { type: "button", class: "btn primary", onclick: async () => {
+      await saveSettings({ gstin: gstin.value.trim().toUpperCase() }); toast(T("సేవ్ అయ్యింది", "Saved"), true); openSettings();
+    } }, T("సేవ్", "Save")));
+}
+
+function openVoicePage() {
+  const st = state.settings;
+  const key = sarvamKey();
+  const status = h("p", { class: "status-line", "aria-live": "polite" });
   const keyInput = h("input", { type: "password", placeholder: key ? `•••• ${key.slice(-4)}` : T("Sarvam API కీ", "Sarvam API key"),
     spellcheck: false, autocomplete: "off", "aria-label": "Sarvam API key" });
+  settingsPage("Sarvam AI",
+    h("div", { class: "set-group" },
+      row("స్థితి", "Status", h("span", { class: `pill ${key ? "cash" : ""}` }, key ? T("కనెక్ట్", "Connected") : T("కీ లేదు", "No key"))),
+      h("div", { class: "type-row", style: "padding-bottom:12px" }, keyInput,
+        h("button", { type: "button", class: "btn primary", "aria-label": "Save key", onclick: () => {
+          if (!keyInput.value.trim()) return;
+          setSarvamKey(keyInput.value);
+          state.sttFailed = false; state.sttFatal = false; state.sttErrors = 0; state.ttsFailed = false;
+          resetUnderstanding(); refreshNet();
+          keyInput.value = ""; keyInput.placeholder = `•••• ${sarvamKey().slice(-4)}`;
+          status.textContent = T("కీ సేవ్ అయ్యింది", "Key saved");
+        } }, "✓"))),
+    h("div", { class: "set-h" }, T("వినడం & అర్థం", "Listening & understanding")),
+    h("div", { class: "set-group" },
+      row("స్మార్ట్ అర్థం", "Smart understanding", toggle(st.smart !== false, (on) => { saveSettings({ smart: on }); resetUnderstanding(); }, "Smart understanding"),
+        "ఎలా మాట్లాడినా అర్థం చేసుకుంటుంది", "Understands any way of speaking"),
+      row("మాట్లాడే భాష", "Speech", seg([["te", "తెలుగు+EN", "Telugu+EN"], ["en", "English", "English"], ["auto", "ఆటో", "Auto"]],
+        st.speech || "te", (v) => saveSettings({ speech: v }), "Speech language")),
+      row("చేతులు లేకుండా", "Hands-free", toggle(Boolean(st.handsFree), (on) => saveSettings({ handsFree: on }), "Hands-free"),
+        "జవాబు తర్వాత మళ్ళీ వింటుంది", "Listens again after each reply")),
+    h("div", { class: "set-h" }, T("జవాబు", "Replies")),
+    h("div", { class: "set-group" },
+      row("జవాబు వినిపించు", "Speak replies", toggle(state.voiceOn, (on) => { state.voiceOn = on; keep("mm-voice", on ? "1" : "0"); if (!on) stopSpeaking(); }, "Speak replies")),
+      row("జవాబు భాష", "Reply in", seg([["spoken", "మాట్లాడిన భాష", "As spoken"], ["app", "యాప్ భాష", "App language"]],
+        st.reply || "spoken", (v) => saveSettings({ reply: v }), "Reply language"))),
+    h("button", { type: "button", class: "btn quiet", onclick: async () => {
+      state.ttsFailed = false;
+      try { await sarvamSpeak(T("నమస్తే. మండీమేట్ సిద్ధంగా ఉంది.", "MandiMate is ready."), state.lang); status.textContent = "Sarvam ✓"; }
+      catch (e) { status.textContent = e.message; }
+    } }, T("వాయిస్ పరీక్ష", "Test voice")),
+    isNative() ? h("button", { type: "button", class: "btn quiet", onclick: installVoices }, T("ఫోన్ వాయిస్ డౌన్‌లోడ్", "Download phone voice")) : null,
+    key ? h("button", { type: "button", class: "btn danger", onclick: () => { setSarvamKey(""); resetUnderstanding(); refreshNet(); openVoicePage(); } }, T("Sarvam కీ తీసేయి", "Remove Sarvam key")) : null,
+    status,
+    h("p", { class: "hint" }, T("కీ dashboard.sarvam.ai లో తీసుకోండి.", "Get a key at dashboard.sarvam.ai.")));
+}
+
+function openDataPage() {
   const status = h("p", { class: "status-line", "aria-live": "polite" });
-  const shopName = h("input", { type: "text", value: st.shopName || "", placeholder: T("షాప్ పేరు", "Shop name"), "aria-label": "Shop name" });
-  shopName.addEventListener("change", () => saveSettings({ shopName: shopName.value.trim() }));
-  const upiId = h("input", { type: "text", value: st.upiId || "", placeholder: "name@okbank", autocomplete: "off", spellcheck: false, "aria-label": "UPI ID" });
-  upiId.addEventListener("change", () => {
-    const v = upiId.value.trim();
-    if (v && !/^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(v)) { toast(T("UPI ID సరిగా లేదు", "That UPI ID doesn't look right"), false); return; }
-    saveSettings({ upiId: v });
-  });
-  const upiName = h("input", { type: "text", value: st.upiName || "", placeholder: T("పేరు (UPI లో కనిపించేది)", "Name shown in UPI"), "aria-label": "UPI name" });
-  upiName.addEventListener("change", () => saveSettings({ upiName: upiName.value.trim() }));
-  const gstin = h("input", { type: "text", value: st.gstin || "", placeholder: "GSTIN", autocomplete: "off", spellcheck: false, "aria-label": "GSTIN" });
-  gstin.addEventListener("change", () => saveSettings({ gstin: gstin.value.trim().toUpperCase() }));
   const file = h("input", { type: "file", accept: "application/json,.json", hidden: true });
   file.addEventListener("change", async () => {
     const f = file.files?.[0];
@@ -720,73 +895,113 @@ function openSettings() {
       setTimeout(() => location.reload(), 600);
     } catch (e) { status.textContent = e.message; }
   });
-  const row = (te, en, control, smallTe = "", smallEn = "") =>
-    h("div", { class: "set-row" }, h("span", {}, T(te, en), smallEn ? h("small", {}, T(smallTe, smallEn)) : null), control);
-
-  openSheet(T("సెట్టింగ్స్", "Settings"),
-    h("div", { class: "set-h" }, T("షాప్", "Shop")),
-    h("div", { class: "set-group" },
-      h("div", { class: "type-row", style: "padding:10px 0" }, shopName),
-      row("షాప్ రకం", "Shop type", seg([["veg", "కూరగాయలు", "Veg"], ["kirana", "కిరాణా", "Kirana"], ["both", "రెండూ", "Both"]],
-        st.shopType || "both", (v) => saveSettings({ shopType: v }), "Shop type"))),
-
-    h("div", { class: "set-h" }, T("వాయిస్", "Voice")),
-    h("div", { class: "set-group" },
-      row("Sarvam AI", "Sarvam AI", h("span", { class: "pill" }, key ? "✓" : T("లేదు", "not set")),
-        "మాట అర్థం చేసుకోవడానికి, వినడానికి, మాట్లాడటానికి", "Understands, listens and speaks"),
-      h("div", { class: "type-row", style: "padding-bottom:12px" }, keyInput,
-        h("button", { type: "button", class: "btn primary", "aria-label": "Save key", onclick: () => {
-          if (!keyInput.value.trim()) return;
-          setSarvamKey(keyInput.value);
-          state.sttFailed = false; state.sttFatal = false; state.sttErrors = 0; state.ttsFailed = false;
-          resetUnderstanding();
-          keyInput.value = ""; keyInput.placeholder = `•••• ${sarvamKey().slice(-4)}`;
-          status.textContent = T("కీ సేవ్ అయ్యింది", "Key saved");
-          refreshNet();
-        } }, "✓")),
-      row("స్మార్ట్ అర్థం", "Smart understanding", toggle(st.smart !== false, (on) => { saveSettings({ smart: on }); resetUnderstanding(); }, "Smart understanding"),
-        "ఎలా మాట్లాడినా అర్థం చేసుకుంటుంది (ఇంటర్నెట్)", "Any way of speaking (needs internet)"),
-      row("మాట్లాడే భాష", "Speech", seg([["te", "తెలుగు+EN", "Telugu+EN"], ["en", "English", "English"], ["auto", "ఆటో", "Auto"]],
-        st.speech || "te", (v) => saveSettings({ speech: v }), "Speech language")),
-      row("జవాబు భాష", "Reply in", seg([["spoken", "మాట్లాడిన భాష", "As spoken"], ["app", "యాప్ భాష", "App language"]],
-        st.reply || "spoken", (v) => saveSettings({ reply: v }), "Reply language")),
-      row("జవాబు వినిపించు", "Speak replies", toggle(state.voiceOn, (on) => {
-        state.voiceOn = on; keep("mm-voice", on ? "1" : "0"); if (!on) stopSpeaking();
-      }, "Speak replies")),
-      row("చేతులు లేకుండా", "Hands-free", toggle(Boolean(st.handsFree), (on) => saveSettings({ handsFree: on }), "Hands-free"),
-        "జవాబు తర్వాత మళ్ళీ వింటుంది; మైక్ నొక్కితే ఆగుతుంది", "Listens again after each reply; tap the mic to stop")),
-
-    h("div", { class: "set-h" }, T("చెల్లింపులు", "Payments")),
-    h("div", { class: "set-group" },
-      row("UPI ID", "UPI ID", h("span", {}), "బిల్లుకు QR చూపిస్తుంది", "Shows a QR with the bill amount"),
-      h("div", { class: "type-row", style: "padding-bottom:10px" }, upiId),
-      h("div", { class: "type-row", style: "padding-bottom:12px" }, upiName)),
-    h("div", { class: "set-h" }, "GST"),
-    h("div", { class: "set-group" },
-      row("బిల్లులో GST చూపు", "Show GST on bills", toggle(Boolean(st.gstOn), (on) => saveSettings({ gstOn: on }), "GST"),
-        "ధరల్లో GST కలిసి ఉంటుంది; రేటు ప్రతి సరుకులో", "Prices include GST; set each item's rate"),
-      h("div", { class: "type-row", style: "padding-bottom:12px" }, gstin)),
-    h("div", { class: "set-h" }, T("భద్రత", "Security")),
-    h("button", { type: "button", class: "btn quiet", onclick: openPinSheet }, T("యాప్ లాక్ (PIN)", "App lock (PIN)")),
-    h("button", { type: "button", class: "btn quiet", onclick: async () => {
-      state.ttsFailed = false;
-      try { await sarvamSpeak(T("నమస్తే. మండీమేట్ సిద్ధంగా ఉంది.", "MandiMate is ready."), state.lang); status.textContent = "Sarvam ✓"; }
-      catch (e) { status.textContent = e.message; }
-    } }, T("వాయిస్ పరీక్ష", "Test voice")),
-    isNative() ? h("button", { type: "button", class: "btn quiet", onclick: installVoices }, T("ఫోన్ వాయిస్ డౌన్‌లోడ్", "Download phone voice")) : null,
-    status,
-
-    h("div", { class: "set-h" }, T("డేటా", "Data")),
-    h("button", { type: "button", class: "btn quiet", onclick: downloadBackup }, T("బ్యాకప్ ఫైల్ సేవ్", "Save backup file")),
+  settingsPage(T("డేటా & బ్యాకప్", "Data & backup"),
+    h("p", { class: "sub" }, T("అన్నీ ఈ ఫోన్‌లోనే. వారానికి ఒకసారి బ్యాకప్ ఫైల్ సేవ్ చేసి WhatsApp/Drive లో పెట్టుకోండి.",
+      "Everything is on this phone. Save a backup file every week and keep it on WhatsApp or Drive.")),
+    h("button", { type: "button", class: "btn primary", onclick: downloadBackup }, T("బ్యాకప్ ఫైల్ సేవ్", "Save backup file")),
     h("button", { type: "button", class: "btn quiet", onclick: () => file.click() }, T("బ్యాకప్ నుంచి తిరిగి తెచ్చు", "Restore from backup")), file,
+    h("button", { type: "button", class: "btn quiet", onclick: async () => {
+      const t = todayIso();
+      exportCsv("0000-01-01", t);
+    } }, T("అన్ని బిల్లులు Excel/CSV", "All bills to Excel/CSV")),
     h("button", { type: "button", class: "btn danger", onclick: eraseEverything }, T("మొత్తం డేటా తీసేయి", "Erase all data")),
-
-    h("div", { class: "set-h" }, T("గురించి", "About")),
-    h("button", { type: "button", class: "btn quiet", onclick: openPrivacy }, icon("i-shield"), T("ప్రైవసీ", "Privacy")),
-    key ? h("button", { type: "button", class: "btn danger", onclick: () => { setSarvamKey(""); resetUnderstanding(); status.textContent = T("కీ తీసేశాను", "Key removed"); refreshNet(); } }, T("Sarvam కీ తీసేయి", "Remove Sarvam key")) : null,
-    h("p", { class: "hint", style: "text-align:center" }, `MandiMate ${APP_VERSION}`));
+    status);
 }
-$("#open-settings").addEventListener("click", openSettings);
+
+function openHelpPage() {
+  const topics = [["bill", "బిల్లు ఎలా చేయాలి", "Making a bill"], ["set_price", "ధర ఎలా పెట్టాలి", "Setting a price"],
+    ["stock_add", "స్టాక్ ఎలా ఆడ్ చేయాలి", "Adding stock"], ["stock_adjust", "స్టాక్ ఎలా సరి చేయాలి", "Correcting stock"],
+    ["credit", "అప్పు ఎలా రాయాలి", "Writing credit"], ["settle", "బాకీ జమ ఎలా చేయాలి", "Recording a payment"],
+    ["upi", "UPI QR ఎలా", "UPI QR"], ["discount", "తగ్గింపు ఎలా", "Discount"], ["expense", "ఖర్చు ఎలా రాయాలి", "Expenses"],
+    ["reports", "లాభం ఎలా చూడాలి", "Seeing profit"], ["history", "పాత బిల్లులు", "Old bills"], ["backup", "బ్యాకప్ ఎలా", "Backup"]];
+  settingsPage(T("ఎలా వాడాలి", "How to use"),
+    h("p", { class: "sub" }, T("ఏదైనా మైక్‌లో అడగండి: \"స్టాక్ ఎలా ఆడ్ చేయాలి\". యాప్ ఆ చోటు చూపించి చెబుతుంది.",
+      "Ask anything at the mic: \"how do I add stock\". The app shows the spot and tells you.")),
+    h("div", { class: "set-list" }, topics.map(([k, te, en]) => setItem("help", T(te, en), "", () => showHelp({ topic: k, ...HELP[k] })))));
+}
+
+// ---------------------------------------------------------------- pointing help
+// Opens the screen, dims everything except the spot, and shows the steps beside it.
+function showHelp(q) {
+  const topic = HELP[q?.topic] ? q.topic : "overview";
+  const help = HELP[topic];
+  const steps = state.lang === "te" ? help.te : help.en;
+  if (help.page === "settings") openDataPage(); else go(help.page);
+  setTimeout(() => {
+    $(".spot")?.remove();
+    const target = help.target ? $(help.target) : null;
+    const visible = target && target.offsetParent !== null;
+    if (visible) target.scrollIntoView({ block: "center", behavior: "smooth" });
+    setTimeout(() => {
+      const r = visible ? target.getBoundingClientRect() : null;
+      const ring = h("div", { class: "spot-ring" });
+      const bubble = h("div", { class: "spot-bubble", role: "dialog", "aria-label": T("సహాయం", "Help") },
+        h("ol", {}, steps.map((s) => h("li", {}, s))),
+        h("button", { type: "button", class: "btn primary", onclick: () => spot.remove() }, T("సరే", "Got it")));
+      const spot = h("div", { class: "spot", onclick: (e) => { if (e.target === spot) spot.remove(); } }, ring, bubble);
+      if (r) {
+        Object.assign(ring.style, { left: `${r.left - 8}px`, top: `${r.top - 8}px`, width: `${r.width + 16}px`, height: `${r.height + 16}px` });
+        const below = r.top < window.innerHeight / 2;
+        bubble.style[below ? "top" : "bottom"] = below ? `${r.bottom + 18}px` : `${window.innerHeight - r.top + 18}px`;
+      } else {
+        ring.hidden = true;
+        spot.classList.add("center");
+      }
+      document.body.append(spot);
+    }, visible ? 450 : 0);
+  }, 420);
+}
+
+// ---------------------------------------------------------------- login
+// A local account: name, phone, shop and a 4-digit PIN, kept on this phone.
+function createAccount() {
+  const st = state.settings;
+  const name = h("input", { type: "text", autocomplete: "name", placeholder: T("మీ పేరు", "Your name"), "aria-label": "Your name" });
+  const phone = h("input", { type: "tel", inputMode: "numeric", maxLength: 10, autocomplete: "tel", placeholder: T("ఫోన్ నంబర్ (10 అంకెలు)", "Phone (10 digits)"), "aria-label": "Phone" });
+  const shop = h("input", { type: "text", value: st.shopName || "", placeholder: T("షాప్ పేరు", "Shop name"), "aria-label": "Shop name" });
+  const pin = h("input", { type: "password", inputMode: "numeric", maxLength: 4, autocomplete: "new-password", placeholder: T("4 అంకెల PIN", "4-digit PIN"), "aria-label": "PIN" });
+  const pin2 = h("input", { type: "password", inputMode: "numeric", maxLength: 4, autocomplete: "new-password", placeholder: T("PIN మళ్ళీ", "PIN again"), "aria-label": "Repeat PIN" });
+  const key = h("input", { type: "password", autocomplete: "off", placeholder: T("Sarvam API కీ (ఐచ్ఛికం)", "Sarvam API key (optional)"), "aria-label": "Sarvam key" });
+  let type = st.shopType || "both";
+  const file = h("input", { type: "file", accept: "application/json,.json", hidden: true });
+  file.addEventListener("change", async () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    try { await api("/api/restore", { method: "POST", body: JSON.stringify({ backup: await f.text() }) }); location.reload(); }
+    catch (e) { toast(e.message, false); }
+  });
+  const screen = h("div", { class: "auth", role: "dialog", "aria-modal": "true", "aria-label": "Create account" },
+    h("div", { class: "auth-card" },
+      h("div", { class: "welcome-mark", "aria-hidden": "true" }, "₹"),
+      h("h1", {}, "MandiMate"),
+      h("p", { class: "sub" }, T("మాట్లాడితే బిల్లు. మీ అకౌంట్ సృష్టించండి.", "Speak, and the bill is made. Create your account.")),
+      h("div", { class: "auth-fields" }, name, phone, shop,
+        seg([["veg", "కూరగాయలు", "Vegetables"], ["kirana", "కిరాణా", "Kirana"], ["both", "రెండూ", "Both"]], type, (v) => { type = v; }, "Shop type"),
+        h("div", { class: "pin-pair" }, pin, pin2), key),
+      h("button", { type: "button", class: "btn primary", onclick: async () => {
+        const ph = phone.value.replace(/\D/g, "");
+        if (!name.value.trim()) { name.focus(); toast(T("పేరు చెప్పండి", "Enter your name"), false); return; }
+        if (ph.length !== 10) { phone.focus(); toast(T("10 అంకెల ఫోన్ నంబర్", "A 10-digit phone number"), false); return; }
+        if (!/^\d{4}$/.test(pin.value) || pin.value !== pin2.value) { pin.focus(); toast(T("4 అంకెల PIN, రెండుసార్లు ఒకటే", "4-digit PIN, the same twice"), false); return; }
+        await setPin(pin.value);
+        if (key.value.trim()) setSarvamKey(key.value);
+        await saveSettings({ profile: { name: name.value.trim(), phone: ph, createdAt: new Date().toISOString() },
+          shopName: shop.value.trim(), shopType: type, onboarded: true });
+        screen.remove(); refreshNet();
+        toast(T(`స్వాగతం, ${name.value.trim()}!`, `Welcome, ${name.value.trim()}!`), true);
+      } }, T("అకౌంట్ సృష్టించు", "Create account")),
+      h("button", { type: "button", class: "btn quiet", onclick: () => file.click() }, T("బ్యాకప్ నుంచి తెచ్చు", "Restore from a backup")), file,
+      h("button", { type: "button", class: "link", onclick: openPrivacy }, T("ప్రైవసీ", "Privacy")),
+      h("p", { class: "hint" }, T("అకౌంట్, డేటా ఈ ఫోన్‌లోనే ఉంటాయి.", "Your account and data stay on this phone."))));
+  document.body.append(screen);
+}
+
+function logout() {
+  if (!pinRecord()) { openPinSheet(); return; }
+  stopListening?.();
+  lockScreen();
+}
+
 
 function downloadBackup() {
   const text = exportNotebook();
@@ -839,28 +1054,6 @@ function openPrivacy() {
     h("div", {}, h("h4", {}, title), ...paras.map((p) => h("p", {}, p))))));
 }
 
-// ---------------------------------------------------------------- first run
-function onboarding() {
-  const shop = h("input", { type: "text", placeholder: T("షాప్ పేరు", "Shop name"), "aria-label": "Shop name" });
-  const key = h("input", { type: "password", placeholder: T("Sarvam API కీ (ఐచ్ఛికం)", "Sarvam API key (optional)"), autocomplete: "off", "aria-label": "Sarvam key" });
-  let type = "both";
-  const close = openSheet(T("మండీమేట్‌కు స్వాగతం", "Welcome to MandiMate"),
-    h("div", { class: "welcome-mark", "aria-hidden": "true" }, "₹"),
-    h("p", { class: "sub" }, T("మాట్లాడితే బిల్లు. తెలుగు, ఇంగ్లీష్, కలిపి: ఎలాగైనా.", "Speak, and the bill is made. Telugu, English or both mixed.")),
-    h("div", { class: "type-row" }, shop),
-    h("div", { class: "set-h" }, T("షాప్ రకం", "Shop type")),
-    seg([["veg", "కూరగాయలు", "Vegetables"], ["kirana", "కిరాణా", "Kirana"], ["both", "రెండూ", "Both"]], type, (v) => { type = v; }, "Shop type"),
-    h("div", { class: "set-h" }, "Sarvam AI"),
-    h("div", { class: "type-row" }, key),
-    h("p", { class: "hint" }, T("కీ ఉంటే ఎలా మాట్లాడినా అర్థం చేసుకుంటుంది. dashboard.sarvam.ai లో తీసుకోండి. తర్వాత సెట్టింగ్స్‌లో కూడా పెట్టొచ్చు.",
-      "With a key it understands any way of speaking. Get one at dashboard.sarvam.ai, or add it later in Settings.")),
-    h("button", { type: "button", class: "btn primary", onclick: async () => {
-      if (key.value.trim()) setSarvamKey(key.value);
-      await saveSettings({ shopName: shop.value.trim(), shopType: type, onboarded: true });
-      close(); refreshNet();
-    } }, T("మొదలుపెట్టు", "Start")),
-    h("button", { type: "button", class: "btn quiet", onclick: openPrivacy }, icon("i-shield"), T("ప్రైవసీ", "Privacy")));
-}
 
 // ---------------------------------------------------------------- UPI QR
 // A standard UPI payment link (upi://pay?pa=…&pn=…&am=…&cu=INR) drawn as a QR. Any
@@ -1020,11 +1213,18 @@ function lockScreen() {
       else { vibrate([30, 40, 30]); dots.classList.add("shake"); setTimeout(() => { dots.classList.remove("shake"); typed = ""; draw(); }, 400); }
     }
   };
-  const lock = h("div", { class: "lock", role: "dialog", "aria-modal": "true", "aria-label": "Locked" },
+  const who = state.settings.profile?.name;
+  const forgot = h("p", { class: "hint lock-forgot", hidden: true }, T(
+    "PIN ఈ ఫోన్‌లోనే ఉంటుంది, తిరిగి తెలుసుకోలేము. యాప్ డేటా క్లియర్ చేసి (ఫోన్ సెట్టింగ్స్ → యాప్స్ → MandiMate → స్టోరేజ్), కొత్త అకౌంట్‌లో బ్యాకప్ నుంచి తెచ్చుకోండి.",
+    "The PIN is kept only on this phone and can't be recovered. Clear the app's data (phone Settings → Apps → MandiMate → Storage) and restore your backup in the new account."));
+  const lock = h("div", { class: "lock", role: "dialog", "aria-modal": "true", "aria-label": "Login" },
     h("div", { class: "welcome-mark", "aria-hidden": "true" }, "₹"),
-    h("div", { class: "lock-title" }, T("PIN నమోదు చేయండి", "Enter PIN")), dots,
+    h("div", { class: "lock-title" }, who ? T(`నమస్తే, ${who}`, `Welcome back, ${who}`) : T("PIN నమోదు చేయండి", "Enter PIN")),
+    state.settings.shopName ? h("div", { class: "lock-shop" }, state.settings.shopName) : null,
+    h("div", { class: "lock-sub" }, T("PIN నమోదు చేయండి", "Enter your PIN")), dots,
     h("div", { class: "keypad" }, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"].map((k) =>
-      k ? h("button", { type: "button", onclick: () => press(k), "aria-label": k === "⌫" ? "Delete" : k }, k) : h("span"))));
+      k ? h("button", { type: "button", onclick: () => press(k), "aria-label": k === "⌫" ? "Delete" : k }, k) : h("span"))),
+    h("button", { type: "button", class: "link", onclick: () => { forgot.hidden = false; } }, T("PIN మర్చిపోయారా?", "Forgot PIN?")), forgot);
   draw();
   document.body.append(lock);
 }
@@ -1186,10 +1386,63 @@ async function loadStock(focus = null) {
   }
 }
 $$("[data-goto]").forEach((b) => b.addEventListener("click", () => go(b.dataset.goto)));
+$$("[data-back=settings]").forEach((b) => b.addEventListener("click", () => openSettings()));
+
+// ---------------------------------------------------------------- old bills
+// Every saved bill: pick a period and a payment type, search by customer, item
+// or bill number; bills are grouped by day with that day's total. Voice:
+// "నిన్నటి బిల్లులు", "UPI బిల్లులు", "బిల్లు 12 చూపించు".
+state.hist = { period: "all", mode: "all" }; // newest first, every bill
+const HIST_RANGE = () => {
+  const t = todayIso();
+  const add = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  return { today: [t, t], yesterday: [add(t, -1), add(t, -1)], week: [add(t, -6), t], month: [`${t.slice(0, 8)}01`, t], all: ["0000-01-01", "9999-12-31"] }[state.hist.period];
+};
+
+async function loadHistory() {
+  $$("[data-hp]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.hp === state.hist.period)));
+  $$("[data-hm]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.hm === state.hist.mode)));
+  const [from, to] = HIST_RANGE();
+  const q = ($("#hist-search").value || "").trim().toLowerCase().replace(/^#/, "");
+  const all = await api(`/api/bills?from=${from}&to=${to}`);
+  const bills = all.filter((b) => (state.hist.mode === "all" || b.payments.some((p) => p.mode === state.hist.mode))
+    && (!q || String(b.id) === q || (b.customer || "").toLowerCase().includes(q)
+      || b.items.some((i) => `${i.english} ${i.telugu}`.toLowerCase().includes(q))));
+  const total = bills.reduce((a, b) => a + Number(b.payable), 0);
+  countTo($("#hist-total"), "hist", total.toFixed(2));
+  $("#hist-sub").textContent = T(`${bills.length} బిల్లులు`, `${bills.length} bill${bills.length === 1 ? "" : "s"}`);
+  const days = [];
+  for (const b of bills) {
+    let d = days[days.length - 1];
+    if (!d || d.day !== b.day) { d = { day: b.day, bills: [], total: 0 }; days.push(d); }
+    d.bills.push(b); d.total += Number(b.payable);
+  }
+  const label = (d) => {
+    const wd = WEEKDAY[state.lang][new Date(`${d}T00:00:00Z`).getUTCDay()];
+    return d === todayIso() ? T("ఈరోజు", "Today") : `${wd} ${shortDate(d)}`;
+  };
+  $("#hist-body").replaceChildren(...(days.length ? days.map((d) => h("div", { class: "day-block" },
+    h("div", { class: "day-head" }, h("span", {}, label(d.day)),
+      h("span", {}, `${d.bills.length} · `, h("b", {}, `₹${fmt(d.total.toFixed(0))}`))),
+    h("div", { class: "card" }, d.bills.map((b) => {
+      const mode = b.payments.length > 1 ? "split" : b.payments[0]?.mode || "cash";
+      return h("button", { type: "button", class: "row", onclick: () => openBill(b.id) },
+        h("div", { class: "row-main" },
+          h("div", { class: "row-title" }, `#${b.id} · ${b.time}${b.customer ? ` · ${b.customer}` : ""}`),
+          h("div", { class: "row-sub" }, b.items.map((i) => (state.lang === "te" ? i.telugu : i.english)).join(", "))),
+        h("span", { class: `pill ${mode}` }, MODE_LABEL(mode)),
+        h("div", { class: "row-amt" }, `₹${fmt(b.payable)}`),
+        h("span", { class: "chev", "aria-hidden": "true" }, "›"));
+    })))) : [h("div", { class: "empty" }, h("p", {}, q ? T("ఏమీ దొరకలేదు", "Nothing found") : T("ఈ సమయంలో బిల్లులు లేవు", "No bills in this period")),
+      h("p", { class: "hint" }, T("వాయిస్‌తో: \"నిన్నటి బిల్లులు\", \"UPI బిల్లులు\", \"బిల్లు 12 చూపించు\"", "By voice: \"yesterday's bills\", \"UPI bills\", \"show bill 12\"")))]));
+}
+$$("[data-hp]").forEach((b) => b.addEventListener("click", () => { state.hist.period = b.dataset.hp; loadHistory(); }));
+$$("[data-hm]").forEach((b) => b.addEventListener("click", () => { state.hist.mode = b.dataset.hm; loadHistory(); }));
+$("#hist-search").addEventListener("input", () => loadHistory());
 
 // ---------------------------------------------------------------- views
 function go(view, focus = null) {
-  if (view === "settings") { openSettings(); return; }
+  $(".spot")?.remove();
   state.view = view;
   const tabView = view === "stock" ? "prices" : view; // the stock page lives under Items
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
@@ -1201,6 +1454,7 @@ function go(view, focus = null) {
   if (view === "prices") loadPrices();
   if (view === "khata") loadKhata();
   if (view === "stock") loadStock(focus);
+  if (view === "history") loadHistory();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 $$(".tab[data-view]").forEach((t) => t.addEventListener("click", () => go(t.dataset.view)));
@@ -1895,11 +2149,11 @@ window.addEventListener("offline", refreshNet);
 $("#item-search").addEventListener("input", () => loadPrices());
 applyLang();
 refreshBill();
-lockScreen();
 api("/api/settings").then((st) => {
   state.settings = st || {};
   refreshNet();
   applyShop();
-  if (!state.settings.onboarded) onboarding();
+  if (!state.settings.profile?.name) createAccount();
+  else lockScreen(); // shows only when a PIN is set
 });
 if (isNative()) document.body.classList.add("native");

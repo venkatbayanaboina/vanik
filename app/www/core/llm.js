@@ -60,6 +60,13 @@ Actions (use only these):
    stock questions: stock worth, what is running out, what to buy, what is not selling, how many days an item lasts.
 {"op":"navigate","page":"bill|book|stock|khata|prices|settings"}   open a screen (book = reports, khata = credit, prices = items)
 {"op":"open_customer","customer":"<name>"}     show a customer's account, bills, total spent ("Ramesh enni bills", "Ramesh khata")
+{"op":"help","topic":"bill|set_price|add_item|stock_add|stock_adjust|stock_view|credit|settle|customer|discount|upi|expense|reports|history|backup|overview"}
+   a "how do I …?" question ("stock ela add cheyali", "process enti"): the app shows and explains
+{"op":"stock_set","item":"<key>","qty":"<n>","unit":"<unit>"|null}     counted stock is now this ("biyyam stock 20 kilo cheyyi")
+{"op":"stock_cost","item":"<key>","cost":"<n>","unit":"<unit>"|null}   cost price per unit ("biyyam konna dhara 45")
+{"op":"stock_alert","item":"<key>","qty":"<n>","unit":"<unit>"|null}   warn when stock is below this
+{"op":"history","period":"today|yesterday|week|month|all","mode":"all|cash|upi|credit"}   show old bills ("ninnati bills")
+{"op":"open_bill","id":"<bill number>"}       show one old bill ("bill 12 chupinchu")
 {"op":"settle_account","customer":"<name>","mode":"cash|upi"}   the customer paid ALL they owe ("Gautam khata mottham teeseyi")
 {"op":"next_customer","mode":"cash|upi|credit"|null}   finish this bill and start the next customer's ("next customer", "kotha bill")
 {"op":"clear_bill"}                            cancel / clear the whole bill
@@ -290,6 +297,19 @@ export function toCommands(json, text) {
     } else if (a.op === "navigate") {
       if (!["bill", "book", "stock", "khata", "prices", "settings"].includes(a.page)) return null;
       commands.push(base("navigate", { page: a.page }));
+    } else if (a.op === "help") {
+      commands.push(base("help", { topic: String(a.topic || "overview") }));
+    } else if (a.op === "stock_set" || a.op === "stock_cost" || a.op === "stock_alert") {
+      const value = num(a.op === "stock_cost" ? a.cost : a.qty);
+      if (!value || !ok(value) || !ITEMS_BY_KEY[a.item]) return null;
+      commands.push(base(a.op, { item: a.item, value: value.toString(), unit: UNITS.includes(a.unit) ? a.unit : null }));
+    } else if (a.op === "history") {
+      commands.push(base("history", { filter: { period: ["today", "yesterday", "week", "month", "all"].includes(a.period) ? a.period : "all",
+        mode: ["cash", "upi", "credit"].includes(a.mode) ? a.mode : "all" } }));
+    } else if (a.op === "open_bill") {
+      const id = num(a.id);
+      if (!id || !ok(id)) return null;
+      commands.push(base("open_bill", { id: Number(id.toString()) }));
     } else if (a.op === "settle_account") {
       if (!a.customer) return null;
       commands.push(base("settle", { customer: String(a.customer).trim().slice(0, 40), payment: a.mode === "upi" ? "upi" : "cash" }));

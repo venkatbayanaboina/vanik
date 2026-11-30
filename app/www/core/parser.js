@@ -6,6 +6,7 @@
 import { F } from "./frac.js";
 import { Unit } from "./billing.js";
 import V from "./vocab.js";
+import { helpTopic } from "./help.js";
 
 const S = Object.fromEntries(Object.entries(V.sets).map(([k, v]) => [k, new Set(v)]));
 // Built-in vegetables plus the vendor's own (setCustomItems). Exported objects are
@@ -488,6 +489,34 @@ export function parse(text) {
   if (hasAny(tokens, S.REMOVE_WORDS) && hasAny(tokens, S.LAST_WORDS) && !items.length) return command("remove_last", { lang });
   if (items.length === 1 && !numbers.length && hasAny(tokens, S.PRICE_ASK_WORDS) && hasAny(tokens, S.HOW_MUCH_WORDS)) {
     return command("price_query", { lang, item: items[0] });
+  }
+
+  // "how do I add stock?", "appu ela rayali?": open the screen, point at the spot, say the steps
+  if (hasAny(tokens, S.HELP_WORDS) && !numbers.length && !hasAny(tokens, S.PROFIT_WORDS)) {
+    return command("help", { lang, topic: helpTopic(text) });
+  }
+  // stock edits: "biyyam stock 20 kilo cheyyi", "biyyam konna dhara 45", "biyyam 10 kilo kante takkuvaithe cheppu"
+  if (items.length === 1 && numbers.length === 1) {
+    const unitLx = lexes.find((l) => l.kind === "UNIT");
+    const edit = { lang, item: items[0], value: numbers[0].value.toString(), unit: unitLx ? unitLx.value : null };
+    if (hasAny(tokens, S.COST_WORDS) && (hasAny(tokens, S.RATE_WORDS) || hasAny(tokens, S.STOCK_WORDS) || tokens.includes("cost"))) {
+      return command("stock_cost", edit);
+    }
+    if (hasAny(tokens, S.ALERT_WORDS)) return command("stock_alert", edit);
+    if (hasAny(tokens, S.STOCK_WORDS) && !hasAny(tokens, S.PURCHASE_WORDS)) return command("stock_set", edit);
+  }
+  // old bills: "ninnati bills", "UPI bills chupinchu", "bill 12 chupinchu"
+  const billsWord = tokens.some((t) => ["bills", "billulu", "బిల్లులు", "బిల్లుల"].includes(t));
+  if (hasAny(tokens, S.BILL_WORDS) && numbers.length === 1 && !items.length && !payment
+      && (hasAny(tokens, S.SHOW_WORDS) || hasAny(tokens, S.GO_WORDS) || tokens.includes("number") || tokens.includes("నంబర్"))) {
+    return command("open_bill", { lang, id: Number(numbers[0].value.toString()) });
+  }
+  if (billsWord && !numbers.length && !items.length && !hasAny(tokens, S.HOW_MUCH_WORDS)) {
+    const who = nameFrom(lexes);
+    if (who) return command("open_customer", { lang, customer: who, fallback: "history" });
+    const span = hasAny(tokens, S.YESTERDAY_WORDS) ? "yesterday" : hasAny(tokens, S.WEEK_WORDS) ? "week"
+      : hasAny(tokens, S.MONTH_WORDS) ? "month" : hasAny(tokens, S.TODAY_WORDS) ? "today" : "all";
+    return command("history", { lang, filter: { period: span, mode: payment || "all" } });
   }
 
   // "next customer" / "kotha bill": finish this bill (asks how it was paid), start a new one

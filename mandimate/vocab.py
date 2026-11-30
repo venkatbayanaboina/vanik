@@ -1065,6 +1065,41 @@ EXPLAIN_WORDS = {
     "కారణం",
 }
 LOSS_WORDS = {"loss", "losses", "nashtam", "nastam", "నష్టం", "నష్టాలు"}
+# how-to questions and stock edits by voice (phone app)
+HELP_WORDS = {
+    "help",
+    "సహాయం",
+    "sahayam",
+    "process",
+    "ప్రాసెస్",
+    "procedure",
+    "steps",
+    "vidhanam",
+    "విధానం",
+    "cheyali",
+    "cheyyali",
+    "చేయాలి",
+    "చెయ్యాలి",
+    "pettali",
+    "పెట్టాలి",
+    "tutorial",
+    "nerpinchu",
+    "నేర్పించు",
+}
+COST_WORDS = {"cost", "konna", "కొన్న", "konnadi", "కొన్నది", "kharidu", "buying"}
+ALERT_WORDS = {
+    "alert",
+    "హెచ్చరిక",
+    "hechcharika",
+    "warn",
+    "remind",
+    "gurthu",
+    "గుర్తు",
+    "takkuvaithe",
+    "తక్కువైతే",
+    "takkuva aite",
+}
+
 # finish this customer, start the next one (phone app)
 NEXT_WORDS = {
     "next",
@@ -1356,7 +1391,7 @@ SHOW_WORDS = {"show", "list", "chupinchu", "chupi", "choopinchu", "చూపి�
 BILL_WORDS = {"bill", "bills", "billulu", "బిల్లు", "బిల్లులు"}
 HOW_MUCH_WORDS = {"how", "much", "many", "entha", "enni", "ఎంత", "ఎన్ని", "what"}
 TODAY_WORDS = {"today", "today's", "ivala", "ivvala", "eeroju", "ee roju", "ఈరోజు", "ఇవాళ", "ఈ రోజు"}
-YESTERDAY_WORDS = {"yesterday", "yesterday's", "ninna", "నిన్న"}
+YESTERDAY_WORDS = {"yesterday", "yesterday's", "ninna", "నిన్న", "ninnati", "నిన్నటి"}
 # "read the bill back": alone, or with a how-much word and total/bill
 REPEAT_WORDS = {"repeat", "again", "malli", "malla", "మళ్ళీ", "మళ్లీ", "chadavu", "చదువు"}
 
