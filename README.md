@@ -30,7 +30,7 @@ type what you would say.
   Settings → Sarvam AI. (A key given to the container is served to the browser: use it only on your
   own machine.)
 
-**Live link:** https://venkatbayanaboina.github.io/Vanik/ (same app, published from this repo by
+**Live link:** https://venkatbayanaboina.github.io/vanik/ (same app, published from this repo by
 `.github/workflows/pages.yml`).
 
 **Android app:** the same code is packaged with Capacitor (`app/android`); build steps in
