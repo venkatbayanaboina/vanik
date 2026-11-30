@@ -426,7 +426,7 @@ export class Store {
   importAll(vendor, data) {
     const ok = data && typeof data === "object" && Array.isArray(data.bills)
       && data.bills.every((b) => b && typeof b === "object" && b.id != null && Array.isArray(b.lines || []) && (b.status !== "CONFIRMED" || Array.isArray(b.lines)));
-    if (!ok) throw new Error("not a MandiMate backup");
+    if (!ok) throw new Error("not a Vanik backup");
     // the data before the restore is kept once, in case the wrong file was chosen
     try { const before = this.storage.getItem(this._key(vendor)); if (before) this.storage.setItem(`${this._key(vendor)}:pre-restore`, before); } catch { /* full */ }
     this.damaged = false;

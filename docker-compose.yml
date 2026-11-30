@@ -1,0 +1,9 @@
+services:
+  vanik:
+    build: .
+    ports:
+      - "8080:80"
+    environment:
+      # optional: copy .env.example to .env and add a key; without it the app runs on offline rules
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+    restart: unless-stopped

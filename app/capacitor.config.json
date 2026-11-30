@@ -1,6 +1,6 @@
 {
   "appId": "in.mandimate.app",
-  "appName": "MandiMate",
+  "appName": "Vanik",
   "webDir": "www",
   "android": {
     "allowMixedContent": false

@@ -1,5 +1,5 @@
 // qrcode-generator 2.0.4 (MIT, Kazuhiko Arase) https://github.com/kazuhikoarase/qrcode-generator
-// Copied from node_modules by hand; update with: cp node_modules/qrcode-generator/dist/qrcode.mjs www/vendor/qrcode.mjs
+// Copied from node_modules by hand; update with: cp node_modules/qrcode-generator/dist/qrcode.js www/vendor/qrcode.js
 //---------------------------------------------------------------------
 //
 // QR Code Generator for JavaScript

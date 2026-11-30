@@ -765,3 +765,5 @@ html[lang="te"] .eyebrow, html[lang="te"] .set-h, :lang(te) .eyebrow { letter-sp
 .line.waiting .rate-in input { width: 110px; }
 #view-bill .empty { padding-top: 5vh; }
 .line.waiting .rate-in .btn { flex: none; width: 48px; padding: 0; }
+.a-demo { height: 50px; border-radius: 16px; margin-top: 10px; background: transparent; border: 1px solid var(--gold);
+  color: var(--text); font-weight: 600; font-size: 15px; }

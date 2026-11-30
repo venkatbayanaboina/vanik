@@ -15,7 +15,10 @@ const plugin = (name) => window.Capacitor?.Plugins?.[name] || null;
 export const isNative = () => Boolean(window.Capacitor?.isNativePlatform?.());
 
 export function sarvamKey() {
-  try { return localStorage.getItem(KEY_STORAGE) || ""; } catch { return ""; }
+  // a key typed in Settings wins; else one given to this server at start (docker .env)
+  let own = "";
+  try { own = localStorage.getItem(KEY_STORAGE) || ""; } catch { /* storage blocked */ }
+  return own || globalThis.window?.VANIK_CONFIG?.sarvamKey || "";
 }
 export function setSarvamKey(key) {
   try { key ? localStorage.setItem(KEY_STORAGE, key.trim()) : localStorage.removeItem(KEY_STORAGE); } catch { /* ignore */ }

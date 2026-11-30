@@ -1,4 +1,4 @@
-// MandiMate screens. Billing runs on the phone (local-api.js); voice comes from
+// Vanik screens. Billing runs on the phone (local-api.js); voice comes from
 // Sarvam or the phone itself (voice.js). Visual language: few words, big numbers,
 // a picture for every vegetable, motion that confirms what happened.
 import { exportNotebook, localApi, previewLine, resetUnderstanding } from "./local-api.js";
@@ -10,7 +10,7 @@ import {
   MAX_SECONDS, cancelVoiceCalls, installVoices, sarvamKey, startCapture, sarvamReady, sarvamSpeak, sarvamTranscribe, setSarvamKey, stopSpeaking,
 } from "./voice.js";
 import { ITEMS as ALL_ITEMS, ITEMS_BY_KEY as ITEMS } from "./core/parser.js";
-import qrcode from "./vendor/qrcode.mjs";
+import qrcode from "./vendor/qrcode.js";
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -349,6 +349,7 @@ function handleResult(r) {
     // away from the bill screen the bill isn't visible: always say what happened
     if (ask || state.view !== "bill") toast(text, r.ok, r.intent === "ask" || state.awaiting.length ? 6000 : 3800);
     else if (r.notes?.length) toast(r.notes[0], true);
+    else { clearTimeout(toastTimer); $("#toast").classList.remove("show"); } // an old question must not linger
   }
   const spoken = speak(speakText, voiceLang);
   // A conversation, not a button per sentence: when the app asked something ("green chilli,
@@ -690,7 +691,7 @@ async function openCustomer(id) {
     h("div", { class: "card" }, withMonths(billBlocks, (b) => b.day)));
   const unpaidAll = c.timeline.unpaid.filter((u) => u.billId);
   const unpaid = unpaidAll.slice(-8).reverse(); // newest first; the rest are in the day list below
-  const statement = () => shareText([`${state.settings.shopName || "MandiMate"} · ${nm(c.name)}`, "",
+  const statement = () => shareText([`${state.settings.shopName || "Vanik"} · ${nm(c.name)}`, "",
     ...[...c.entries].reverse().map((e) => `${e.day}  ${{ credit: T("అప్పు", "Credit"), purchase: T("సరుకు", "Stock"), paid_out: T("ఇచ్చింది", "Paid"), payment: T("జమ", "Paid") }[e.kind]}  ${["credit", "purchase"].includes(e.kind) ? "+" : "−"}₹${fmt(e.amount)}`),
     "", `${T("బాకీ", "Balance")}: ₹${fmt(c.balance)}`].join("\n"), c.phone);
   const settle = async () => {
@@ -853,7 +854,7 @@ function openSettings() {
     setList(T("సహాయం", "Help"),
       setItem("help", T("ఎలా వాడాలి", "How to use"), T("వాయిస్‌తో అడగండి", "Ask by voice"), openHelpPage),
       setItem("about", T("యాప్ గురించి", "About"), `v${APP_VERSION}`, () => settingsPage(T("యాప్ గురించి", "About"),
-        h("div", { class: "about" }, h("div", { class: "welcome-mark", "aria-hidden": "true" }, "₹"), h("b", {}, `MandiMate ${APP_VERSION}`),
+        h("div", { class: "about" }, h("div", { class: "welcome-mark", "aria-hidden": "true" }, "₹"), h("b", {}, `Vanik ${APP_VERSION}`),
           h("p", { class: "sub" }, T("వాయిస్‌తో బిల్లు, అప్పు, నిల్వ, లాభం. డేటా ఈ ఫోన్‌లోనే.", "Voice billing, credit, stock and profit. Your data stays on this phone.")))))),
     ...(pinRecord() ? [h("button", { type: "button", class: "btn quiet logout", onclick: logout }, T("లాగ్ అవుట్", "Log out"))] : []));
 }
@@ -968,7 +969,7 @@ function openVoicePage() {
         st.reply || "spoken", (v) => saveSettings({ reply: v }), "Reply language"))),
     h("button", { type: "button", class: "btn quiet", onclick: async () => {
       state.ttsFailed = false;
-      try { await sarvamSpeak(T("నమస్తే. మండీమేట్ సిద్ధంగా ఉంది.", "MandiMate is ready."), state.lang); status.textContent = "Sarvam ✓"; }
+      try { await sarvamSpeak(T("నమస్తే. వణిక్ సిద్ధంగా ఉంది.", "Vanik is ready."), state.lang); status.textContent = "Sarvam ✓"; }
       catch (e) { status.textContent = e.message; }
     } }, T("వాయిస్ పరీక్ష", "Test voice")),
     isNative() ? h("button", { type: "button", class: "btn quiet", onclick: installVoices }, T("ఫోన్ వాయిస్ డౌన్‌లోడ్", "Download phone voice")) : null,
@@ -1123,7 +1124,7 @@ const blobBase64 = (blob) => new Promise((resolve, reject) => {
 });
 
 async function downloadBackup() {
-  const ok = await saveFile(`mandimate-backup-${todayIso()}.json`, exportNotebook(), "application/json");
+  const ok = await saveFile(`vanik-backup-${todayIso()}.json`, exportNotebook(), "application/json");
   if (ok) toast(T("బ్యాకప్ సిద్ధం. Google Drive లేదా WhatsApp లో సేవ్ చేయండి.", "Backup ready. Keep it in Google Drive or WhatsApp."), true, 4000);
 }
 
@@ -1154,7 +1155,7 @@ function openPrivacy() {
     ["కస్టమర్ల గురించి", ["కస్టమర్ పేరు, నంబర్ సేవ్ చేసే ముందు వారికి చెప్పండి. బాకీ గుర్తు మెసేజ్ మీరు నొక్కినప్పుడు మాత్రమే, మీ WhatsApp/SMS ద్వారా వెళ్తుంది."]],
   ];
   const en = [
-    ["Stays on this phone", ["Bills, customer names, phone numbers, credit, prices and items are saved only on this phone. There is no MandiMate server, no account, no tracking and no ads."]],
+    ["Stays on this phone", ["Bills, customer names, phone numbers, credit, prices and items are saved only on this phone. There is no Vanik server, no account, no tracking and no ads."]],
     ["What goes to Sarvam AI", ["Only if you add a Sarvam key: the audio recorded while the mic is on, its text, and the text of the app's spoken replies go to Sarvam AI.",
       "To understand you, the current bill, the item list and customer names are sent too. Phone numbers and past bills are not.",
       "How long Sarvam keeps this is set by the Sarvam account's data policy and Sarvam's privacy policy; see sarvam.ai."]],
@@ -1255,7 +1256,7 @@ async function billImage(b) {
   x.fillStyle = "#1d1d1f";
   const font = (size, weight = 400) => { x.font = `${weight} ${size}px "Noto Sans Telugu", "Noto Sans", system-ui, sans-serif`; };
   let y = pad + 30;
-  font(30, 700); x.fillText(st.shopName || "MandiMate", pad, y);
+  font(30, 700); x.fillText(st.shopName || "Vanik", pad, y);
   if (st.address) { font(20, 400); y += 28; x.fillText(String(st.address).slice(0, 60), pad, y); }
   font(18); x.fillStyle = "#6e6e73";
   y += 30; x.fillText(`${T("బిల్లు", "Bill")} #${b.id} · ${b.day} ${b.time || ""}${b.customer ? ` · ${nm(b.customer)}` : ""}`, pad, y);
@@ -1278,7 +1279,7 @@ async function billImage(b) {
     font(16); x.fillStyle = "#6e6e73"; x.textAlign = "center";
     x.fillText(T(`బాకీ ₹${fmt(owes.amount)} · UPI తో కట్టండి`, `Pay the ₹${fmt(owes.amount)} due by UPI`), W / 2, y); x.textAlign = "left";
   }
-  y += 40; font(15); x.fillStyle = "#8e8e93"; x.fillText(T("ధన్యవాదాలు · MandiMate", "Thank you · MandiMate"), pad, y);
+  y += 40; font(15); x.fillStyle = "#8e8e93"; x.fillText(T("ధన్యవాదాలు · Vanik", "Thank you · Vanik"), pad, y);
   const out = document.createElement("canvas"); // trim to what was drawn
   out.width = W; out.height = Math.min(H, y + pad);
   out.getContext("2d").drawImage(c, 0, 0);
@@ -1612,7 +1613,7 @@ function createAccount() {
       stepTwo();
     };
     screen.replaceChildren(h("div", { class: "auth-card" },
-      h("div", { class: "a-brand" }, h("span", { class: "a-mark", "aria-hidden": "true" }, "₹"), h("span", {}, "MandiMate")),
+      h("div", { class: "a-brand" }, h("span", { class: "a-mark", "aria-hidden": "true" }, "₹"), h("span", {}, "Vanik")),
       h("div", { class: "a-steps", "aria-hidden": "true" }, h("i", { class: "on" }), h("i")),
       h("h1", {}, T("మీ అకౌంట్", "Create your account")),
       h("p", { class: "a-sub" }, T("మాట్లాడితే బిల్లు. మొదట మీ వివరాలు.", "Speak, and the bill is made. First, a few details.")),
@@ -1623,6 +1624,14 @@ function createAccount() {
       h("details", { class: "a-more" }, h("summary", {}, T("Sarvam AI కీ (ఐచ్ఛికం)", "Sarvam AI key (optional)")),
         field(T("API కీ", "API key"), key), h("p", { class: "a-note" }, T("ఎలా మాట్లాడినా అర్థం కావడానికి. తర్వాత సెట్టింగ్స్‌లో కూడా పెట్టొచ్చు.", "Lets the app understand any way of speaking. You can add it later in Settings."))),
       h("button", { type: "button", class: "a-primary", onclick: next }, T("కొనసాగించు", "Continue")),
+      // judges and first-time visitors: straight into a working shop, no form, no key
+      h("button", { type: "button", class: "a-demo", onclick: async () => {
+        await saveSettings({ profile: { name: "Venkat", phone: "9876543210", createdAt: new Date().toISOString() },
+          shopName: T("లక్ష్మి కిరాణా", "Lakshmi Kirana"), shopType: "both", onboarded: true, demo: true });
+        try { await api("/api/demo", { method: "POST" }); } catch { /* already has bills */ }
+        screen.classList.add("leaving");
+        setTimeout(() => { screen.remove(); location.reload(); }, 250);
+      } }, T("నమూనా షాప్‌తో ప్రయత్నించండి (డెమో)", "Try it with a sample shop (demo)")),
       h("div", { class: "a-foot" },
         h("button", { type: "button", class: "a-link", onclick: () => file.click() }, T("బ్యాకప్ నుంచి తెచ్చు", "Restore a backup")),
         h("span", { "aria-hidden": "true" }, "·"),
@@ -1673,8 +1682,8 @@ function lockScreen() {
   const who = state.settings.profile?.name;
   const initials = (nm(who || state.settings.shopName || "M")).trim().split(/\s+/).map((w) => [...w][0]).slice(0, 2).join("").toUpperCase();
   const forgot = h("p", { class: "a-note center lock-forgot", hidden: true }, T(
-    "PIN ఈ ఫోన్‌లోనే ఉంటుంది, తిరిగి తెలుసుకోలేము. ఫోన్ సెట్టింగ్స్ → యాప్స్ → MandiMate → స్టోరేజ్ → డేటా క్లియర్ చేసి, కొత్త అకౌంట్‌లో బ్యాకప్ నుంచి తెచ్చుకోండి.",
-    "Your PIN is kept only on this phone and can't be recovered. Clear the app's data (phone Settings → Apps → MandiMate → Storage), then restore your backup in a new account."));
+    "PIN ఈ ఫోన్‌లోనే ఉంటుంది, తిరిగి తెలుసుకోలేము. ఫోన్ సెట్టింగ్స్ → యాప్స్ → Vanik → స్టోరేజ్ → డేటా క్లియర్ చేసి, కొత్త అకౌంట్‌లో బ్యాకప్ నుంచి తెచ్చుకోండి.",
+    "Your PIN is kept only on this phone and can't be recovered. Clear the app's data (phone Settings → Apps → Vanik → Storage), then restore your backup in a new account."));
   const sub = h("p", { class: "a-sub" }, T("PIN నమోదు చేయండి", "Enter your PIN"));
   // after 5 wrong tries, wait 30 s, then 1, 2, 4... minutes: 10,000 PINs can't be tried by hand
   const fails = () => { try { return JSON.parse(localStorage.getItem("mm-pin-fails")) || { n: 0, until: 0 }; } catch { return { n: 0, until: 0 }; } };
@@ -2296,7 +2305,7 @@ async function startRecording(gen, hold) {
     if (gen !== state.gen) return;
     setPhase("idle"); showHeard("");
     toast(e.code === "perm"
-      ? T("మైక్ అనుమతి లేదు. ఫోన్ సెట్టింగ్స్ → యాప్స్ → MandiMate → అనుమతులు.", "Microphone blocked. Phone Settings → Apps → MandiMate → Permissions.")
+      ? T("మైక్ అనుమతి లేదు. ఫోన్ సెట్టింగ్స్ → యాప్స్ → Vanik → అనుమతులు.", "Microphone blocked. Phone Settings → Apps → Vanik → Permissions.")
       : T("మైక్ తెరవలేకపోయాను. మళ్ళీ ట్యాప్ చేయండి.", "Couldn't open the mic. Tap again."), false);
     return;
   }

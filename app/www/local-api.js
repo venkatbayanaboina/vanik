@@ -265,7 +265,7 @@ routes.push(
   ["PUT", /^\/api\/settings$/, (_, b) => store.saveSettings(VENDOR, b)],
   ["POST", /^\/api\/restore$/, (_, b) => {
     try { store.importAll(VENDOR, typeof b.backup === "string" ? JSON.parse(b.backup) : b.backup); }
-    catch (e) { throw new HttpError(422, `not a MandiMate backup (${e.message})`); }
+    catch (e) { throw new HttpError(422, `not a Vanik backup (${e.message})`); }
     setCustomItems(store.customItems(VENDOR));
     return { ok: true };
   }],

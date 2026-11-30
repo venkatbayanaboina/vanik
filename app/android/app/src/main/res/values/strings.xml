@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">MandiMate</string>
-    <string name="title_activity_main">MandiMate</string>
+    <string name="app_name">Vanik</string>
+    <string name="title_activity_main">Vanik</string>
     <string name="package_name">in.mandimate.app</string>
     <string name="custom_url_scheme">in.mandimate.app</string>
 </resources>
