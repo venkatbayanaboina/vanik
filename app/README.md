@@ -113,6 +113,21 @@ npx cap sync android && cd android && ./gradlew bundleRelease
 The Play Store also needs a public privacy-policy page; the in-app statement (Settings →
 Privacy) is a starting point.
 
+## Understanding mode and names
+
+Settings → Sarvam AI → **Understanding**: **Auto** (Sarvam AI first, the offline rules if it can't), **AI only** (no
+fallback: for testing Sarvam; a failure is shown, nothing is billed), **Rules only** (offline, no Sarvam calls).
+
+One vegetable has many names (టమాట / టమోటా / tomato / tamatar / thakkali; ఉల్లిపాయ / ఉల్లిగడ్డ / ఎర్రగడ్డ). They are
+recognised in layers:
+1. **Built-in names**: every item has Telugu, English, romanised, Hindi and dialect names (`mandimate/vocab.py`).
+2. **Sound matching**: an unknown word is matched by its consonant sound ("బ్రింజల్", "brinjol" → brinjal),
+   only when exactly one item sounds like it.
+3. **Your names**: Items → item → Other names, or by voice: "thakkali ante tomato" / "తక్కాళి అంటే టమాట".
+4. **Learnt from Sarvam AI**: when the AI matches a word you used to an item (and the word is really in what you
+   said), it is saved as that item's name, so the offline rules know it next time. A toast says what was learnt.
+5. **Speech recognition hints**: Sarvam's speech-to-text gets your names and the item names as key terms.
+
 ## How it works
 
 ```

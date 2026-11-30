@@ -1217,6 +1217,16 @@ export default {
    "తక్కువైతే",
    "హెచ్చరిక"
   ],
+  "ANTE_WORDS": [
+   "anagaa",
+   "antaru",
+   "ante",
+   "meaning",
+   "means",
+   "అంటారు",
+   "అంటే",
+   "అనగా"
+  ],
   "BILL_WORDS": [
    "bill",
    "bills",

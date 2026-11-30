@@ -568,6 +568,12 @@ export function parse(text) {
     return command("history", { lang, filter: { period: span, mode: payment || "all" } });
   }
 
+  // a new name for an item: "thakkali ante tomato", "ఉల్లిగడ్డ అంటే ఉల్లిపాయ", "kathal means jackfruit"
+  if (hasAny(tokens, S.ANTE_WORDS) && items.length === 1 && !numbers.length) {
+    const fresh = lexes.filter((l) => l.kind === "WORD" && !S.ANTE_WORDS.has(l.raw) && !ALL_KNOWN.has(l.raw)).map((l) => l.raw);
+    if (fresh.length >= 1 && fresh.length <= 2) return command("add_alias", { lang, item: items[0], name: fresh.join(" ") });
+  }
+
   // "next customer" / "kotha bill": finish this bill (asks how it was paid), start a new one
   if (hasAny(tokens, S.NEXT_WORDS) && !items.length && !numbers.length) return command("next_customer", { lang, payment });
   // "Gautam khata mottham teeseyi", "గౌతమ్ మొత్తం కట్టాడు": the whole balance is paid

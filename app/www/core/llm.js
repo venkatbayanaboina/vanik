@@ -34,7 +34,7 @@ Output ONLY one JSON object, no other text:
 "lang" = the language the shopkeeper mostly used ("te" if any Telugu).
 
 Actions (use only these):
-{"op":"set_item","item":"<catalog key or null>","name":"<product name as said, if not in catalog>","qty":"<number>"|null,
+{"op":"set_item","item":"<catalog key or null>","name":"<product name as said, if not in catalog>","said":"<the exact word used for the item>","qty":"<number>"|null,
  "unit":"kg|g|l|ml|piece|dozen|bunch|packet"|null,"rate":"<price>"|null,"rate_qty":"<number>"|null,"rate_unit":"<unit>"|null,
  "total_price":"<price for this whole quantity>"|null,"change":"add|set|reduce"}
    - For an item ALREADY on the bill: "add" = give more ("inka/inko/maro/another/plus", or simply naming it
@@ -256,6 +256,9 @@ export function toCommands(json, text) {
         item: key, qty, unit, price: total ?? rate, priceUnit: total ? null : rateUnit,
         pricePerQty: total ? F(1) : (rateQty || F(1)), priceIsTotal: Boolean(total), bares: [],
         change: ["add", "set", "reduce"].includes(a.change) ? a.change : (a.add ? "add" : undefined),
+        // a word the shopkeeper used for a catalog item; kept only if it really is in the sentence
+        said: key && !key.startsWith("new:") && typeof a.said === "string" && a.said.trim().length > 1
+          && String(text).toLowerCase().includes(a.said.trim().toLowerCase()) ? a.said.trim().slice(0, 30) : null,
       });
       continue;
     }

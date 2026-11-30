@@ -336,12 +336,26 @@ function combine(results) {
  * reads it (any phrasing, mixed languages); its numbers are checked against what
  * was said. Without either, or if its reading fails a check, the rules read it.
  */
+/** auto: the model first, the rules if it can't; ai: the model only (to test it); rules: offline rules only. */
+export function engineMode() {
+  const st = store.settings(VENDOR);
+  return ["auto", "ai", "rules"].includes(st.engine) ? st.engine : st.smart === false ? "rules" : "auto";
+}
+
+const AI_ONLY_FAIL = {
+  no_key: ["AI మాత్రమే మోడ్: Sarvam కీ లేదు. సెట్టింగ్స్ → Sarvam AI లో పెట్టండి.", "AI-only mode: no Sarvam key. Add it in Settings → Sarvam AI."],
+  offline: ["AI మాత్రమే మోడ్: ఇంటర్నెట్ లేదు.", "AI-only mode: no internet."],
+  key_rejected: ["AI మాత్రమే మోడ్: Sarvam కీ పనిచేయలేదు లేదా క్రెడిట్స్ అయిపోయాయి.", "AI-only mode: the Sarvam key was rejected or credits are used up."],
+  network: ["AI మాత్రమే మోడ్: Sarvam చేరలేదు. మళ్ళీ చెప్పండి.", "AI-only mode: couldn't reach Sarvam. Say it again."],
+  unchecked: ["AI చెప్పిన సంఖ్యలు మీరు చెప్పిన వాటితో సరిపోలలేదు. మళ్ళీ చెప్పండి.", "The AI's numbers didn't match what you said. Please say it again."],
+};
+
 async function understand(text) {
+  const mode = engineMode();
   const key = llm.key ?? sarvamKey();
-  const smart = store.settings(VENDOR).smart !== false;
   const online = typeof navigator === "undefined" || navigator.onLine !== false;
   // why the model was not used (shown on screen, so a missing key or a failing call is visible)
-  let why = !key ? "no_key" : !smart ? "smart_off" : !online ? "offline" : llm.off ? `key_rejected` : null;
+  let why = mode === "rules" ? "smart_off" : !key ? "no_key" : !online ? "offline" : llm.off ? `key_rejected` : null;
   if (text.trim() && !why) {
     try {
       const draft = store.loadDraft(VENDOR);
@@ -352,13 +366,21 @@ async function understand(text) {
       if (understood && resolveNewItems(understood)) {
         llm.history = [...llm.history, [text, JSON.stringify(json)]].slice(-2);
         const results = understood.commands.map((cmd) => assistant.run(cmd, text, VENDOR, "llm"));
-        return { ...asDict(combine(results)), engine: "ai" };
+        // the words the shopkeeper used for an item become its names, so the rules know them offline too
+        const learnt = understood.commands.flatMap((cmd) => (cmd.lines || []).filter((l) => l.said)
+          .map((l) => assistant.learnName(VENDOR, l.item, l.said) && l.said)).filter(Boolean);
+        return { ...asDict(combine(results)), engine: "ai", learnt };
       }
       why = "unchecked"; // the model's numbers did not match what was said: rules instead
     } catch (e) {
       if (e.code === "fatal") llm.off = true; // bad key / no credits: rules until the key changes
       why = e.code === "fatal" ? "key_rejected" : e.code === "network" ? "network" : `error: ${e.message}`;
     }
+  }
+  if (mode === "ai" && text.trim()) {
+    const [te, en] = AI_ONLY_FAIL[why] || [`AI మాత్రమే మోడ్: లోపం (${why})`, `AI-only mode: error (${why})`];
+    return { intent: "unclear", ok: false, lang: "te", source: "llm", reply: { en, te }, speak: { en, te }, bill: null,
+      notes: [], query: null, awaiting_rate: [], saved_bill_id: null, engine: "ai", engine_why: why };
   }
   let out = assistant.handle(text, VENDOR);
   // offline, any product: "గోధుమ రవ్వ 2 కిలో 50" with an unknown name: add it to the items, then bill it

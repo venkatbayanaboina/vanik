@@ -1065,6 +1065,9 @@ EXPLAIN_WORDS = {
     "కారణం",
 }
 LOSS_WORDS = {"loss", "losses", "nashtam", "nastam", "నష్టం", "నష్టాలు"}
+# teaching a new name: "thakkali ante tomato" (phone app)
+ANTE_WORDS = {"ante", "అంటే", "means", "meaning", "anagaa", "అనగా", "antaru", "అంటారు"}
+
 # how-to questions and stock edits by voice (phone app)
 HELP_WORDS = {
     "help",

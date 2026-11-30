@@ -251,7 +251,7 @@ async function send(text, voice = true) {
 // rules (fixed patterns). If AI should have run but didn't, say why, once.
 const ENGINE_WHY = {
   no_key: ["Sarvam కీ లేదు", "no Sarvam key"],
-  smart_off: ["స్మార్ట్ అర్థం ఆఫ్", "smart understanding off"],
+  smart_off: ["నియమాలు మాత్రమే మోడ్", "rules-only mode"],
   offline: ["ఇంటర్నెట్ లేదు", "offline"],
   network: ["Sarvam చేరలేదు", "Sarvam not reachable"],
   key_rejected: ["Sarvam కీ పనిచేయలేదు/క్రెడిట్స్ లేవు", "Sarvam key rejected or no credits"],
@@ -260,6 +260,7 @@ const ENGINE_WHY = {
 const warnedWhy = new Set();
 function showEngine(r) {
   if (!r.engine) return;
+  if (r.learnt?.length) toast(T(`కొత్త పేరు నేర్చుకున్నాను: ${r.learnt.join(", ")}`, `Learnt a new name: ${r.learnt.join(", ")}`), true, 3500);
   const why = r.engine_why || "";
   const [te, en] = ENGINE_WHY[why] || [why.replace(/^error: /, ""), why.replace(/^error: /, "")];
   // a label, not a link: it only says who understood the sentence
@@ -298,7 +299,7 @@ function handleResult(r) {
     renderBill(r.bill);
     // the screen already shows the bill: only surface questions, notes and problems
     const ask = (r.awaiting_rate || []).length || !r.ok
-      || ["query", "cancel", "read_bill", "ask", "unclear", "customer_payment", "undo", "discount", "price_query", "open_customer", "stock",
+      || ["query", "cancel", "read_bill", "ask", "unclear", "customer_payment", "undo", "discount", "price_query", "open_customer", "stock", "add_alias",
         "stock_edit", "help", "settle", "next_customer",
         "purchase", "expense", "analysis"].includes(r.intent);
     if (ask) toast(text, r.ok, r.intent === "ask" ? 6000 : 3200);
@@ -458,7 +459,7 @@ $("#open-keys").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------- saving with a name / split
-const APP_VERSION = "1.2.0";
+const APP_VERSION = "1.3.0";
 const MODE_LABEL = (m) => T(...(PAY[m] || [m, m]));
 
 async function confirmWith(body) {
@@ -881,8 +882,13 @@ function openVoicePage() {
         } }, "✓"))),
     h("div", { class: "set-h" }, T("వినడం & అర్థం", "Listening & understanding")),
     h("div", { class: "set-group" },
-      row("స్మార్ట్ అర్థం", "Smart understanding", toggle(st.smart !== false, (on) => { saveSettings({ smart: on }); resetUnderstanding(); }, "Smart understanding"),
-        "ఎలా మాట్లాడినా అర్థం చేసుకుంటుంది", "Understands any way of speaking"),
+      h("div", { class: "set-row stack" },
+        h("span", {}, T("అర్థం చేసుకునే విధానం", "Understanding"), h("small", {}, T(
+          "ఆటో: ముందు AI, కుదరకపోతే నియమాలు. AI మాత్రమే: Sarvam ని పరీక్షించడానికి. నియమాలు మాత్రమే: ఇంటర్నెట్ లేకుండా.",
+          "Auto: AI first, rules if it can't. AI only: to test Sarvam. Rules only: works offline."))),
+        seg([["auto", "ఆటో", "Auto"], ["ai", "AI మాత్రమే", "AI only"], ["rules", "నియమాలు", "Rules only"]],
+          ["auto", "ai", "rules"].includes(st.engine) ? st.engine : st.smart === false ? "rules" : "auto",
+          (v) => { saveSettings({ engine: v, smart: v !== "rules" }); resetUnderstanding(); refreshNet(); }, "Understanding mode")),
       row("మాట్లాడే భాష", "Speech", seg([["te", "తెలుగు+EN", "Telugu+EN"], ["en", "English", "English"], ["auto", "ఆటో", "Auto"]],
         st.speech || "te", (v) => saveSettings({ speech: v }), "Speech language")),
       row("చేతులు లేకుండా", "Hands-free", toggle(Boolean(st.handsFree), (on) => saveSettings({ handsFree: on }), "Hands-free"),
@@ -2250,9 +2256,10 @@ $(".empty-orb").addEventListener("click", () => { if (state.phase === "idle") st
 function refreshNet() {
   const online = navigator.onLine !== false;
   const hint = $("#mode-hint");
-  const ai = Boolean(sarvamKey()) && online && state.settings.smart !== false;
+  const mode = ["auto", "ai", "rules"].includes(state.settings.engine) ? state.settings.engine : state.settings.smart === false ? "rules" : "auto";
+  const ai = Boolean(sarvamKey()) && online && mode !== "rules";
   hint.hidden = ai;
-  hint.textContent = !sarvamKey() ? T("ఆఫ్‌లైన్ నియమాలు · ఏ విధంగా మాట్లాడినా అర్థం కావాలంటే Sarvam కీ పెట్టండి", "Offline rules · add a Sarvam key to speak freely")
+  hint.textContent = mode === "rules" ? T("నియమాలు మాత్రమే మోడ్ (సెట్టింగ్స్ → Sarvam AI)", "Rules-only mode (Settings → Sarvam AI)") : !sarvamKey() ? T("ఆఫ్‌లైన్ నియమాలు · ఏ విధంగా మాట్లాడినా అర్థం కావాలంటే Sarvam కీ పెట్టండి", "Offline rules · add a Sarvam key to speak freely")
     : T("ఆఫ్‌లైన్ నియమాలు · ఇంటర్నెట్ లేదు", "Offline rules · no internet");
   $("#net").classList.toggle("off", !online);
   $("#net-label").textContent = online ? "" : T("ఆఫ్‌లైన్", "Offline");

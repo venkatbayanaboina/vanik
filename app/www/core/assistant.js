@@ -5,7 +5,7 @@
 
 import { F, Frac } from "./frac.js";
 import { Bill, BillingError, Line, Rate, Unit, convertible, describeQty, fmtMoney, fmtQty, toBase } from "./billing.js";
-import { ITEMS_BY_KEY, parse } from "./parser.js";
+import { ITEMS_BY_KEY, nameProblem, normalise, parse, setCustomItems } from "./parser.js";
 import { addDays, istTime } from "./store.js";
 import { accountTimeline, analyse, periodRange, stockReport } from "./analytics.js";
 import { HELP } from "./help.js";
@@ -392,6 +392,17 @@ export class Assistant {
       return this._customerSummary(vendor, who, lang);
     }
     if (cmd.intent === "settle") return this._settle(vendor, cmd.customer, cmd.payment, lang);
+    if (cmd.intent === "add_alias") {
+      const item = ITEMS_BY_KEY[cmd.item];
+      if (!item) return reply("add_alias", "Which item?", "ఏ సరుకు?", lang, { ok: false });
+      const why = nameProblem(cmd.name, cmd.item);
+      if (why.startsWith("taken:")) {
+        return reply("add_alias", `"${cmd.name}" already means ${enName(why.slice(6))}.`, `"${cmd.name}" అంటే ఇప్పటికే ${teName(why.slice(6))}.`, lang, { ok: false });
+      }
+      if (why) return reply("add_alias", `"${cmd.name}" can't be a name: it is a billing word.`, `"${cmd.name}" బిల్లు పదం, పేరుగా పెట్టలేను.`, lang, { ok: false });
+      this.learnName(vendor, cmd.item, cmd.name);
+      return reply("add_alias", `Got it: "${cmd.name}" means ${item.english}.`, `సరే: "${cmd.name}" అంటే ${item.telugu}. ఇకపై అర్థం చేసుకుంటాను.`, lang);
+    }
     if (cmd.intent === "help") {
       const topic = HELP[cmd.topic] ? cmd.topic : "overview";
       const h = HELP[topic];
@@ -797,6 +808,25 @@ export class Assistant {
       + (owes.gt(0) ? ` బాకీ ${fmtMoney(owes)}${since ? ` (${d(since)} నుంచి)` : ""}.` : " బాకీ లేదు.")
       + (last ? ` చివరి బిల్లు ${d(last)}.` : "");
     return reply("open_customer", en, te, lang, { query: { kind: "customer", id: who.id } });
+  }
+
+  /**
+   * Remembers another name for an item ("thakkali" for tomato). Saved with the
+   * vendor's own names, so the offline rules know it next time. False if the
+   * word is already a name, or can't be one.
+   */
+  learnName(vendor, key, name) {
+    const word = String(name || "").trim();
+    if (!ITEMS_BY_KEY[key] || !word) return false;
+    if (nameProblem(word, key)) return false;
+    if (ITEMS_BY_KEY[key].aliases.some((a) => normalise(a) === normalise(word))) return false;
+    const list = this.store.customItems(vendor).slice();
+    const entry = list.find((c) => c.key === key);
+    if (entry) entry.aliases = [...(entry.aliases || []), word];
+    else list.push({ key, aliases: [word] });
+    this.store.setCustomItems(vendor, list);
+    setCustomItems(list);
+    return true;
   }
 
   /** Stock counted, cost price, or low-stock level, said for one item. */
